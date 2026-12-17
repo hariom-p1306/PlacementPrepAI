@@ -338,7 +338,7 @@ export async function POST(req: Request) {
     const response = await axios.post(
       "https://api.groq.com/openai/v1/chat/completions",
       {
-        model: "llama-3.1-8b-instant",
+        model: "openai/gpt-oss-20b",
         messages: [
           {
             role: "system",
@@ -412,15 +412,20 @@ Remember:
       difficulty: selectedDifficulty,
     });
   } catch (error: unknown) {
-    console.error("INTERVIEW GENERATE ERROR:", getErrorMessage(error));
+    const errorMessage = getErrorMessage(error);
+    console.error("INTERVIEW GENERATE ERROR:", errorMessage);
+
+    const setupMessage = !process.env.DATABASE_URL
+      ? "Database is not configured. Set DATABASE_URL in .env.local, then restart the dev server."
+      : /P1001|Can't reach database server/i.test(errorMessage)
+        ? "Cannot connect to PostgreSQL. Start the database with `docker compose up -d postgres`, then restart the dev server."
+        : "Could not start the interview. Check the server terminal for the underlying error.";
 
     return NextResponse.json(
       {
-        question: "Tell me about yourself.",
-        source: "fallback",
-        error: "Failed to generate question. Fallback question returned.",
+        error: setupMessage,
       },
-      { status: 200 }
+      { status: 503 }
     );
   }
 }
