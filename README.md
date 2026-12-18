@@ -1,199 +1,116 @@
-# PlacementPrep AI 🚀
+# 🚀 PlacementPrep AI — AI-Powered Placement Preparation Platform
 
-PlacementPrep AI is an AI-powered placement preparation platform built to help students practice interviews, analyze resumes, improve coding preparation, generate personalized roadmaps, and track preparation progress from one dashboard.
+PlacementPrep AI is a full-stack, AI-powered placement preparation platform designed to help students prepare for technical interviews, improve their resumes, practice coding, and track their placement readiness through a unified dashboard.
 
-The platform combines AI interview evaluation, ATS-style resume analysis, coding practice support, AWS S3 resume storage, Redis caching, PostgreSQL persistence, and career preparation tools in one full-stack web application.
+The platform combines AI-powered interview evaluation, ATS-style resume analysis, personalized learning roadmaps, AI mentorship, and progress analytics using modern web technologies and cloud services.
 
----
-
-## 🔗 Live Demo
-
-**Live App:** https://placement-prep-ai-ft14.vercel.app/
-**GitHub Repository:** https://github.com/hariom-p1306/PlacementPrepAI
-
----
-
-## 🎯 Project Objective
-
-Students usually prepare for placements using separate tools for interviews, resumes, coding practice, roadmaps, and progress tracking. PlacementPrep AI solves this problem by providing a single platform where students can:
-
-* Practice HR, technical, DBMS, OOPS, and DSA interviews
-* Get AI-generated feedback on interview answers
-* Analyze resumes for ATS and role-specific improvements
-* Upload resumes securely using AWS S3 presigned uploads
-* Practice coding-style interview questions
-* Generate personalized learning roadmaps
-* Track interview scores, resume feedback, weak areas, and recent activity
-* Improve placement readiness through AI-powered guidance
+<p align="center">
+  <a href="https://placement-prep-ai-ft14.vercel.app/">
+    <strong>🌐 Live Demo</strong>
+  </a>
+  &nbsp; • &nbsp;
+  <a href="https://github.com/hariom-p1306/PlacementPrepAI">
+    <strong>💻 GitHub Repository</strong>
+  </a>
+</p>
 
 ---
 
 ## ✨ Key Features
 
-### 🤖 AI Interview Practice
+### 🤖 AI Interview Preparation
 
-* Supports HR, DBMS, OOPS, DSA, and technical interview questions
-* Generates interview questions based on selected topic and difficulty
-* Evaluates candidate answers using AI
-* Provides score, strengths, weaknesses, improvement tips, and ideal answers
-* Includes timer-based interview session experience
-* Supports voice input for answer practice
-* Saves interview sessions and feedback for progress tracking
+- Practice HR, DBMS, OOPS, DSA, and technical interviews.
+- Generate interview questions based on selected topics and difficulty.
+- Evaluate answers using the Groq LLM API.
+- Receive scores, strengths, weaknesses, and improvement suggestions.
+- Get ideal answers and actionable feedback.
+- Timer-based interview sessions and voice input support.
+- Maintain interview history and track performance.
 
----
+### 📄 AI Resume Analyzer
 
-### 📄 Resume Analyzer
+- Upload PDF and text-based resumes.
+- Extract resume content for analysis.
+- Secure file uploads using AWS S3 presigned URLs.
+- Generate ATS-style scores and role-specific feedback.
+- Analyze skills and keyword matching.
+- Identify missing skills and improvement areas.
+- Maintain resume analysis history.
 
-* Supports PDF and text resume upload
-* Extracts resume content from uploaded files
-* Uploads resume files securely to AWS S3 using presigned URLs
-* Analyzes resumes for selected target roles
-* Provides overall score, ATS match score, skills match, and keyword match
-* Suggests missing skills and improvement points
-* Generates role-specific resume feedback
-* Stores resume analysis history using PostgreSQL and Prisma
+### 📊 Performance Dashboard
 
----
+- Track completed interview sessions.
+- View average interview scores.
+- Monitor resume ATS scores.
+- Identify weak areas and improvement opportunities.
+- View recent interview and resume activity.
+- Display preparation progress using analytics.
 
-### ☁️ AWS S3 Resume Storage
+### 🧠 Personalized AI Roadmap
 
-PlacementPrep AI uses AWS S3 for secure cloud-based resume storage.
-
-**Upload Flow:**
-
-```txt
-User selects resume file
-        ↓
-Frontend requests presigned URL
-        ↓
-Next.js API authenticates user with Clerk
-        ↓
-Backend generates AWS S3 presigned upload URL
-        ↓
-Frontend uploads file directly to private S3 bucket
-        ↓
-S3 key is stored/used for resume workflow
-```
-
-**Why this approach is secure:**
-
-* AWS credentials are never exposed to the frontend
-* Files are uploaded to a private S3 bucket
-* Upload URLs are temporary and time-limited
-* IAM policy follows limited S3 bucket access
-
----
-
-### 📊 Progress Dashboard
-
-* Tracks total interview attempts
-* Shows average interview score
-* Displays resume ATS score
-* Identifies weak areas from interview and resume analysis
-* Shows recent activity and preparation progress
-* Uses PostgreSQL for persistent history
-* Uses Redis for faster repeated AI workflows and caching
-* Includes fallback handling to prevent dashboard crashes
-
----
-
-### 🧠 AI Roadmap Generator
-
-* Generates personalized preparation roadmaps
-* Creates structured step-by-step learning paths
-* Helps students focus on missing skills
-* Supports goal-based roadmap generation
-
----
+- Generate structured learning roadmaps.
+- Create goal-oriented preparation plans.
+- Identify skill gaps and learning priorities.
 
 ### 💬 AI Mentor
 
-* Acts as a placement preparation mentor
-* Helps students with DSA, resume, interview, project, and career guidance
-* Provides practical answers for fresher-level preparation
-* Supports chat-style interaction
-
----
+- Get guidance on DSA, interviews, resumes, and projects.
+- Receive placement preparation suggestions.
+- Interact through a conversational AI interface.
 
 ### 📝 Cover Letter Generator
 
-* Generates role-specific cover letters
-* Supports different tones and job descriptions
-* Helps students apply for internships and full-time roles
+- Generate role-specific cover letters.
+- Customize content according to job descriptions.
+- Support internship and full-time job applications.
+
+### 💻 Coding Practice Support
+
+- Practice DSA-oriented interview questions.
+- Get AI-powered coding feedback.
+- Improve problem-solving and technical interview preparation.
 
 ---
 
-### ⚙️ Coding Practice Support
+## 🛠️ Technology Stack
 
-* Includes DSA-based coding interview preparation
-* Supports coding-style interview questions
-* Provides AI-based answer/code feedback workflow
-* Designed to support future queue-based code execution and analytics
-
----
-
-## 🛠️ Tech Stack
-
-| Category             | Technology                                       |
-| -------------------- | ------------------------------------------------ |
-| Frontend             | Next.js, React, TypeScript, Tailwind CSS         |
-| Backend              | Next.js API Routes                               |
-| AI Integration       | Groq LLM API                                     |
-| Authentication       | Clerk                                            |
-| Database             | PostgreSQL, Prisma                               |
-| Cache                | Redis / Upstash                                  |
-| Cloud Storage        | AWS S3, Presigned URLs                           |
-| File Upload Security | IAM-based S3 access, private bucket, CORS config |
-| State Management     | Zustand                                          |
-| Charts / Analytics   | Recharts                                         |
-| Resume Parsing       | PDF.js                                           |
-| Deployment           | Vercel                                           |
-| Containerization     | Docker                                           |
-| Version Control      | Git, GitHub                                      |
+| Category | Technologies |
+|---|---|
+| Frontend | Next.js, React, TypeScript, Tailwind CSS |
+| Backend | Next.js API Routes |
+| AI Integration | Groq LLM API |
+| Authentication | Clerk |
+| Database | PostgreSQL |
+| ORM | Prisma |
+| Caching / Rate Limiting | Redis, Upstash |
+| Cloud Storage | AWS S3, Presigned URLs |
+| State Management | Zustand |
+| Data Visualization | Recharts |
+| Resume Parsing | PDF.js |
+| Containerization | Docker |
+| Deployment | Vercel |
+| Version Control | Git, GitHub |
 
 ---
 
 ## 🏗️ System Architecture
 
-PlacementPrep AI follows a modular full-stack architecture where the frontend, backend APIs, AI provider, PostgreSQL database, Redis cache, and AWS S3 storage work together.
-
-```txt
-User / Student
-     ↓
-Next.js Frontend
-     ↓
-Next.js API Routes
-     ↓
-Authentication with Clerk
-     ↓
-AI Provider API / Resume Upload API / Dashboard API
-     ↓
-PostgreSQL + Prisma
-     ↓
-Redis Cache
-     ↓
-AWS S3 File Storage
-     ↓
-Dashboard Analytics
-```
-
----
-
-## 🧩 Architecture Diagram
+The application follows a modular full-stack architecture. The Next.js frontend communicates with backend API routes, which handle authentication, AI integrations, database operations, rate limiting, and file storage workflows.
 
 ```mermaid
 flowchart TD
-    A[User / Student] --> B[Next.js Frontend]
+    A[User] --> B[Next.js Frontend]
     B --> C[Next.js API Routes]
 
     C --> D[Clerk Authentication]
 
-    C --> E[AI Interview API]
-    C --> F[Resume Analyzer API]
-    C --> G[Roadmap Generator API]
+    C --> E[Interview APIs]
+    C --> F[Resume APIs]
+    C --> G[Roadmap API]
     C --> H[AI Mentor API]
     C --> I[Cover Letter API]
-    C --> J[S3 Presigned Upload API]
+    C --> J[AWS S3 Upload API]
 
     E --> K[Groq LLM API]
     F --> K
@@ -202,130 +119,180 @@ flowchart TD
     I --> K
 
     C --> L[Prisma ORM]
-    L --> M[PostgreSQL Database]
+    L --> M[(PostgreSQL)]
 
-    C --> N[Redis / Upstash Cache]
+    C --> N[(Redis / Upstash)]
 
     J --> O[AWS S3 Private Bucket]
 
     M --> P[Dashboard Analytics]
-    N --> P
     P --> B
 ```
 
 ---
 
-## 📌 Major Modules
+## ⚡ API Performance Optimization
 
-### 1. Interview Module
+A key engineering improvement in PlacementPrep AI was optimizing the response latency of frequently used backend APIs.
 
-The interview module allows users to practice placement-style interviews. It supports multiple categories and evaluates answers using AI.
+### Improvements Implemented
 
-**Core functionalities:**
+- **Parallel Database Queries:** Used `Promise.all()` to execute independent Prisma database queries concurrently instead of sequentially.
+- **Lightweight User Lookup:** Introduced `getCurrentDbUserId()` to retrieve only the required internal database user ID for existing users, avoiding unnecessary full Clerk profile fetches.
+- **Reduced Redundant Operations:** Removed unnecessary database queries and reused already-fetched data where possible.
+- **Selective Data Retrieval:** Used Prisma `select` queries to retrieve only the required database fields.
 
-* Question generation
-* Topic and difficulty selection
-* Timer-based session
-* Voice input support
-* AI answer evaluation
-* Score calculation
-* Strengths and weaknesses detection
-* Ideal answer generation
-* Interview history and feedback tracking
+### Benchmark Results
 
----
+The following results were measured using a local Next.js production build.
 
-### 2. Resume Analyzer Module
+| API Endpoint | Before | After | Latency Reduction |
+|---|---:|---:|---:|
+| Dashboard | 150.75 ms | 63.21 ms | **58.1%** |
+| Interview History | 875.79 ms | 78.81 ms | **91.0%** |
+| Resume History | 1170.65 ms | 77.86 ms | **93.3%** |
 
-The resume analyzer helps students improve their resumes before applying to internships and jobs.
+### Benchmark Methodology
 
-**Core functionalities:**
+- One warm-up request per endpoint.
+- 30 measured requests per endpoint.
+- Same authenticated session.
+- 90 total measured requests.
+- 100% successful responses in the reported benchmark run.
 
-* PDF and text resume upload
-* Secure resume upload to AWS S3
-* Resume text extraction
-* ATS-style scoring
-* Skills match calculation
-* Keyword match calculation
-* Role-specific feedback
-* Missing skills detection
-* Improvement suggestions
-* Resume analysis history
+> **Note:** These are local production-build benchmark results, not production traffic measurements. Actual latency may vary depending on database location, network conditions, and workload.
 
----
+### Optimization Documentation
 
-### 3. AWS S3 Upload Module
+For implementation details, benchmark methodology, code examples, and interview explanations:
 
-This module handles secure resume file uploads.
-
-**Core functionalities:**
-
-* Authenticated upload flow using Clerk
-* Presigned URL generation through Next.js API route
-* Private S3 bucket storage
-* File type validation for PDF, TXT, and DOCX
-* User-specific S3 object path
-* CORS configuration for browser-based uploads
+📄 **[API Performance Optimization — Technical & Interview Guide](docs/API-Optimization-Interview-Guide.pdf)**
 
 ---
 
-### 4. Dashboard Module
+## 🔐 Secure AWS S3 Resume Uploads
 
-The dashboard tracks real preparation progress using PostgreSQL and Redis.
+PlacementPrep AI uses AWS S3 presigned URLs to upload resume files directly from the browser to a private S3 bucket.
 
-**Core functionalities:**
+### Upload Workflow
 
-* Total interviews tracking
-* Average score tracking
-* Resume ATS score tracking
-* Weak area detection
-* Recent activity history
-* Progress visualization
-* Dashboard fallback response to prevent UI crash
+```text
+User selects a resume
+        ↓
+Frontend requests a presigned URL
+        ↓
+Next.js API authenticates the user with Clerk
+        ↓
+Backend generates an AWS S3 presigned URL
+        ↓
+Frontend uploads directly to private S3 storage
+        ↓
+S3 object key is used in the resume workflow
+```
 
----
+### Security Considerations
 
-### 5. Roadmap Module
-
-The roadmap module generates personalized learning paths based on the user’s goal, level, duration, and focus area.
-
----
-
-### 6. AI Mentor Module
-
-The AI Mentor helps users with placement strategy, learning direction, resume improvement, DSA planning, project guidance, and interview preparation.
-
----
-
-### 7. Cover Letter Module
-
-The cover letter generator creates professional role-specific cover letters for internship and job applications.
+- AWS credentials remain on the server.
+- Files are stored in a private S3 bucket.
+- Presigned URLs are temporary and time-limited.
+- IAM permissions restrict access to required S3 operations.
+- Upload requests are authenticated.
 
 ---
 
-## 🚀 Production-Level Improvements Implemented
+## 📡 Important API Routes
 
-* PostgreSQL and Prisma integration for persistent user data
-* AWS S3 presigned uploads for secure resume file storage
-* Redis/Upstash caching for faster repeated AI workflows
-* Clerk-based authentication
-* Production-safe API route structure
-* Timeout and fallback handling for dashboard APIs
-* Resume analysis history
-* Interview history and feedback tracking
-* Secure environment variable handling
-* Vercel deployment with production environment variables
-* PDF resume parsing support
-* Modular API route separation
-* Docker setup for local services
-* Responsive dashboard and interview session UI
-* CORS-enabled S3 upload flow
+| API Route | Purpose |
+|---|---|
+| `/api/interview/generate` | Generates interview questions |
+| `/api/interview/evaluate` | Evaluates interview answers |
+| `/api/interview/history` | Retrieves interview history |
+| `/api/interview/cleanup` | Cleans up incomplete sessions |
+| `/api/interview/run-code` | Coding practice workflow |
+| `/api/resume/analyze` | Analyzes uploaded resumes |
+| `/api/resume/history` | Retrieves resume analysis history |
+| `/api/upload/presigned-url` | Generates AWS S3 upload URLs |
+| `/api/dashboard` | Retrieves dashboard analytics |
+| `/api/roadmap` | Generates learning roadmaps |
+| `/api/mentor` | Provides AI mentor guidance |
+| `/api/cover-letter` | Generates cover letters |
 
 ---
 
-## 🔐 Environment Variables
+## 📁 Project Structure
 
-Create a `.env.local` file in the `my-app` directory and add the required variables.
+```text
+PlacementPrepAI/
+├── docs/
+│   └── API-Optimization-Interview-Guide.pdf
+│
+├── my-app/
+│   ├── prisma/
+│   │   └── schema.prisma
+│   │
+│   ├── public/
+│   │
+│   ├── src/
+│   │   ├── app/
+│   │   │   ├── api/
+│   │   │   │   ├── interview/
+│   │   │   │   ├── resume/
+│   │   │   │   ├── upload/
+│   │   │   │   ├── dashboard/
+│   │   │   │   ├── roadmap/
+│   │   │   │   ├── mentor/
+│   │   │   │   └── cover-letter/
+│   │   │   │
+│   │   │   ├── interview/
+│   │   │   ├── resume/
+│   │   │   ├── roadmap/
+│   │   │   ├── mentor/
+│   │   │   └── cover-letter/
+│   │   │
+│   │   ├── components/
+│   │   ├── data/
+│   │   ├── features/
+│   │   ├── hooks/
+│   │   └── lib/
+│   │
+│   ├── docker-compose.yml
+│   ├── Dockerfile
+│   ├── package.json
+│   └── README.md
+│
+└── README.md
+```
+
+---
+
+## ⚙️ Local Development Setup
+
+### Prerequisites
+
+- Node.js
+- npm
+- Docker Desktop
+- PostgreSQL
+- Redis
+- Required API credentials
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/hariom-p1306/PlacementPrepAI.git
+
+cd PlacementPrepAI/my-app
+```
+
+### 2. Install Dependencies
+
+```bash
+npm install
+```
+
+### 3. Configure Environment Variables
+
+Create a `.env.local` file in the application directory.
 
 ```env
 GROQ_API_KEY="your_groq_api_key"
@@ -334,288 +301,127 @@ NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY="your_clerk_publishable_key"
 CLERK_SECRET_KEY="your_clerk_secret_key"
 
 DATABASE_URL="your_postgresql_database_url"
-REDIS_URL="your_redis_or_upstash_url"
+REDIS_URL="your_redis_url"
 
-AWS_REGION="ap-south-1"
+AWS_REGION="your_aws_region"
 AWS_ACCESS_KEY_ID="your_aws_access_key_id"
 AWS_SECRET_ACCESS_KEY="your_aws_secret_access_key"
-AWS_S3_BUCKET_NAME="placementprep-ai-hariom-reports"
+AWS_S3_BUCKET_NAME="your_s3_bucket_name"
 ```
 
-For local Redis using Docker:
+Never commit `.env`, `.env.local`, or actual credentials to GitHub.
 
-```env
-REDIS_URL="redis://localhost:6379"
-```
+### 4. Start Local Services
 
-For Upstash Redis in production:
-
-```env
-REDIS_URL="rediss://default:your_token@your-upstash-host.upstash.io:6379"
-```
-
-> Do not push `.env`, `.env.local`, or any secret keys to GitHub.
-
----
-
-## ☁️ AWS S3 Setup Summary
-
-### 1. Create S3 Bucket
-
-Recommended bucket settings:
-
-```txt
-Bucket name: placementprep-ai-hariom-reports
-Region: Asia Pacific (Mumbai) ap-south-1
-Block all public access: ON
-Object Ownership: ACLs disabled
-Encryption: SSE-S3
-```
-
-### 2. Create IAM Policy
-
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [
-    {
-      "Sid": "PlacementPrepS3Access",
-      "Effect": "Allow",
-      "Action": [
-        "s3:PutObject",
-        "s3:GetObject",
-        "s3:DeleteObject"
-      ],
-      "Resource": "arn:aws:s3:::placementprep-ai-hariom-reports/*"
-    }
-  ]
-}
-```
-
-### 3. Add S3 CORS
-
-```json
-[
-  {
-    "AllowedHeaders": ["*"],
-    "AllowedMethods": ["PUT", "GET", "POST"],
-    "AllowedOrigins": [
-      "http://localhost:3000",
-      "https://placement-prep-ai-ft14.vercel.app"
-    ],
-    "ExposeHeaders": ["ETag"],
-    "MaxAgeSeconds": 3000
-  }
-]
-```
-
----
-
-## ⚙️ Local Setup
-
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/hariom-p1306/PlacementPrepAI.git
-cd PlacementPrepAI/my-app
-```
-
-### 2. Install dependencies
-
-```bash
-npm install
-```
-
-### 3. Setup environment variables
-
-Create a `.env.local` file and add the required API keys, database URL, Redis URL, and AWS S3 variables.
-
-### 4. Start Redis and PostgreSQL using Docker
+If your Docker Compose configuration includes Redis and PostgreSQL:
 
 ```bash
 docker compose up -d redis postgres
 ```
 
-### 5. Generate Prisma client
+### 5. Generate Prisma Client
 
 ```bash
 npx prisma generate
 ```
 
-### 6. Push Prisma schema if needed
+### 6. Apply Database Schema
+
+Use the database migration workflow configured for the project:
 
 ```bash
-npx prisma db push
+npx prisma migrate deploy
 ```
 
-### 7. Run the development server
+For a development database where migrations are being created:
+
+```bash
+npx prisma migrate dev
+```
+
+### 7. Start the Development Server
 
 ```bash
 npm run dev
 ```
 
-The app will run on:
+Open the application:
 
-```txt
+```text
 http://localhost:3000
 ```
 
----
+### 8. Run the Production Build (Optional)
 
-## 🧪 Useful API Routes
+To test the optimized production build locally:
 
-| Route                       | Purpose                                |
-| --------------------------- | -------------------------------------- |
-| `/api/interview/generate`   | Generates interview questions          |
-| `/api/interview/evaluate`   | Evaluates interview answers            |
-| `/api/interview/history`    | Fetches interview history              |
-| `/api/interview/cleanup`    | Cleans incomplete abandoned sessions   |
-| `/api/interview/run-code`   | Runs or evaluates coding practice code |
-| `/api/resume/analyze`       | Analyzes resume content                |
-| `/api/resume/history`       | Fetches resume analysis history        |
-| `/api/upload/presigned-url` | Generates AWS S3 presigned upload URL  |
-| `/api/dashboard`            | Fetches progress dashboard data        |
-| `/api/roadmap`              | Generates learning roadmap             |
-| `/api/mentor`               | AI mentor guidance                     |
-| `/api/cover-letter`         | Generates cover letters                |
-| `/api/redis-test`           | Tests Redis connection                 |
-| `/api/debug/redis`          | Debugs Redis keys and connection       |
-
----
-
-## 📊 Dashboard Tracking Flow
-
-```txt
-Interview / Resume Action
-        ↓
-Next.js API Route
-        ↓
-AI Evaluation / Resume Analysis
-        ↓
-Result saved in PostgreSQL
-        ↓
-Repeated AI workflows cached in Redis
-        ↓
-Dashboard API reads persisted data
-        ↓
-User sees updated analytics
+```bash
+npm run build
 ```
 
----
+Start the production server on port 3001:
 
-## 📄 Resume Upload Flow
-
-```txt
-Resume File Selected
-        ↓
-Frontend sends file name and type to API
-        ↓
-API validates user with Clerk
-        ↓
-API generates AWS S3 presigned URL
-        ↓
-Frontend uploads file directly to S3
-        ↓
-Resume text is extracted and analyzed
-        ↓
-Analysis result is saved in PostgreSQL
+```bash
+.\node_modules\.bin\next.cmd start -p 3001
 ```
 
----
+Open:
 
-## 📁 Folder Structure
-
-```txt
-my-app
-├── prisma
-│   └── schema.prisma
-├── public
-├── src
-│   ├── app
-│   │   ├── api
-│   │   │   ├── interview
-│   │   │   ├── resume
-│   │   │   ├── upload
-│   │   │   │   └── presigned-url
-│   │   │   ├── dashboard
-│   │   │   ├── roadmap
-│   │   │   ├── mentor
-│   │   │   └── cover-letter
-│   │   ├── interview
-│   │   ├── resume
-│   │   ├── roadmap
-│   │   ├── mentor
-│   │   └── cover-letter
-│   ├── components
-│   ├── data
-│   ├── features
-│   ├── hooks
-│   └── lib
-│       ├── groq.ts
-│       ├── prisma.ts
-│       ├── redis.ts
-│       ├── s3.ts
-│       ├── upload-to-s3.ts
-│       └── interview-history.ts
-├── docker-compose.yml
-├── Dockerfile
-├── package.json
-└── README.md
+```text
+http://localhost:3001
 ```
 
+**Note:** Use `npm run dev` for regular development. Use the production build and `next start` when testing production-mode behavior or measuring API response latency.
+
 ---
 
-## 💡 What I Learned
+## 📚 Key Engineering Concepts
 
-While building PlacementPrep AI, I worked on several real-world engineering concepts:
+While developing PlacementPrep AI, I worked with:
 
-* Building full-stack applications with Next.js and TypeScript
-* Creating backend APIs using Next.js API routes
-* Integrating LLM APIs for AI-powered features
-* Using AWS S3 presigned URLs for secure file uploads
-* Creating IAM-based limited access for S3 operations
-* Configuring S3 CORS for browser uploads
-* Using Redis/Upstash for caching and faster repeated AI workflows
-* Using Prisma and PostgreSQL for structured persistent data
-* Managing environment variables securely in local and production
-* Debugging Vercel production build and runtime issues
-* Handling timeout and fallback logic in APIs
-* Building responsive dashboards and interview workflows
-* Structuring a scalable project for real-world users
+- Full-stack development using Next.js and TypeScript.
+- REST API design and backend workflows.
+- LLM integration using the Groq API.
+- Authentication and user management using Clerk.
+- Relational database design with PostgreSQL and Prisma.
+- Redis-based rate limiting and caching workflows.
+- Parallel asynchronous operations using `Promise.all()`.
+- API latency measurement and performance optimization.
+- Secure AWS S3 presigned file uploads.
+- IAM policies and S3 CORS configuration.
+- Docker-based local development.
+- Error handling, API timeouts, and fallback workflows.
+- Production build debugging and deployment.
 
 ---
 
 ## 🔮 Future Improvements
 
-* GitHub Actions CI/CD pipeline
-* Sentry error monitoring
-* Rate limiting for AI APIs
-* Downloadable resume and interview reports
-* Store generated reports in AWS S3
-* BullMQ-based background job processing
-* EC2-based background worker for report generation
-* Advanced resume keyword comparison with job descriptions
-* More DSA practice problems with difficulty filters
-* Admin dashboard for platform analytics
-* Email notifications for generated reports
+- Automated CI/CD using GitHub Actions.
+- Application error monitoring with Sentry.
+- Background job processing with BullMQ.
+- Advanced resume matching against job descriptions.
+- Downloadable interview and resume reports.
+- More DSA questions and practice workflows.
+- Admin dashboard and platform analytics.
+- Email notifications for generated reports.
 
 ---
 
 ## 👨‍💻 Author
 
 **Hariom Patel**
-Full Stack Developer | MERN Stack | Next.js | TypeScript | AI Projects | DSA
 
-* GitHub: https://github.com/hariom-p1306
-* LinkedIn: https://www.linkedin.com/in/hariom-patel-dev
-* Portfolio: https://future-fs-01-ten-ashen.vercel.app/
+Full Stack Developer | Backend Development | Next.js | TypeScript | AI Applications | DSA
+
+- GitHub: [hariom-p1306](https://github.com/hariom-p1306)
+- LinkedIn: [Hariom Patel](https://www.linkedin.com/in/hariom-patel-dev)
+- Portfolio: [Portfolio Website](https://future-fs-01-ten-ashen.vercel.app/)
 
 ---
 
-## ⭐ Show Your Support
-
-If you like this project, consider giving it a star on GitHub.
-
-```txt
-Built with dedication for placement preparation and real-world full-stack learning.
-```
+<p align="center">
+  ⭐ If you find this project useful, consider giving it a star!
+  <br/>
+  Built with dedication to make placement preparation smarter and more accessible.
+</p>
