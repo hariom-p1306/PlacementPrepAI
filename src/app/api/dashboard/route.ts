@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentDbUser } from "@/lib/user";
+import { getDashboardResumeAtsScore } from "@/lib/dashboard-metrics.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -151,7 +152,6 @@ async function getPostgresDashboard() {
   const [
     completedInterviewsData,
     allInterviewAnswersData,
-    latestResumeAnalysis,
     resumeAnalysesData,
   ] = await Promise.all([
     prisma.interviewSession.findMany({
@@ -189,18 +189,6 @@ async function getPostgresDashboard() {
       take: 100,
       select: {
         weaknesses: true,
-      },
-    }),
-
-    prisma.resumeAnalysis.findFirst({
-      where: {
-        userId: dbUser.id,
-      },
-      orderBy: {
-        createdAt: "desc",
-      },
-      select: {
-        atsScore: true,
       },
     }),
 
@@ -255,10 +243,7 @@ async function getPostgresDashboard() {
     (session: CompletedInterview) => session.interviewType === "DSA"
   ).length;
 
-  const resumeAtsScore =
-    typeof latestResumeAnalysis?.atsScore === "number"
-      ? Math.round(latestResumeAnalysis.atsScore)
-      : 0;
+  const resumeAtsScore = getDashboardResumeAtsScore(resumeAnalyses[0]);
 
   const interviewResults: InterviewResult[] = completedInterviews.map(
     (session: CompletedInterview) => ({
