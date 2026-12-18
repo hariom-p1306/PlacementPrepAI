@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
-import { getCurrentDbUser } from "@/lib/user";
+import { getCurrentDbUserId } from "@/lib/user";
 import { prisma } from "@/lib/prisma";
+import {
+  rateLimit,
+  rateLimitUnavailableResponse,
+  tooManyRequestsResponse,
+  configuredRateLimit,
+} from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,13 +22,26 @@ function getErrorMessage(error: unknown) {
 
 export async function GET() {
   try {
-    const dbUser = await getCurrentDbUser();
+    const dbUser = await getCurrentDbUserId();
 
     if (!dbUser) {
       return NextResponse.json(
         { error: "Unauthorized. Please login first.", analyses: [] },
         { status: 401 }
       );
+    }
+
+    const limitResult = await rateLimit({
+      key: `${dbUser.id}:resume-history`,
+      prefix: "read-api",
+      limit: configuredRateLimit("RATE_LIMIT_RESUME_HISTORY_PER_MINUTE", 60),
+      windowSeconds: 60,
+    });
+    if (limitResult.status === "unavailable") {
+      return rateLimitUnavailableResponse(limitResult, { analyses: [] });
+    }
+    if (!limitResult.success) {
+      return tooManyRequestsResponse(limitResult, { analyses: [] });
     }
 
     const analyses = await prisma.resumeAnalysis.findMany({

@@ -1,3 +1,4 @@
+
 import Redis from "ioredis";
 
 const redisUrl = process.env.REDIS_URL;
@@ -64,12 +65,16 @@ export function getRedisClient() {
 async function ensureRedisConnected(client: Redis) {
   if (client.status === "ready") return;
 
-  if (client.status === "wait" || client.status === "end" || client.status === "close") {
+  if (
+    client.status === "wait" ||
+    client.status === "end" ||
+    client.status === "close"
+  ) {
     await client.connect();
     return;
   }
 
-  // If connection is already connecting, wait briefly until it becomes ready
+  // If connection is already connecting, wait until it becomes ready
   await new Promise<void>((resolve, reject) => {
     const timeout = setTimeout(() => {
       reject(new Error("Redis ready timeout"));
@@ -89,8 +94,11 @@ async function ensureRedisConnected(client: Redis) {
 
 export async function safeRedis<T>(
   callback: (client: Redis) => Promise<T>,
-  fallback: T
+  fallback: T,
+  timeoutMs = 10000
 ): Promise<T> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+
   try {
     const client = getRedisClient();
 
@@ -100,12 +108,20 @@ export async function safeRedis<T>(
         return callback(client);
       })(),
 
-      new Promise<T>((_, reject) =>
-        setTimeout(() => reject(new Error("Redis operation timeout")), 10000)
-      ),
+      new Promise<T>((_, reject) => {
+        timeout = setTimeout(
+          () => reject(new Error("Redis operation timeout")),
+          timeoutMs
+        );
+      }),
     ]);
-  } catch (error: any) {
-    console.error("SAFE REDIS ERROR:", error?.message || error);
+  } catch (error: unknown) {
+    const message =
+      error instanceof Error ? error.message : String(error);
+
+    console.error("SAFE REDIS ERROR:", message);
     return fallback;
+  } finally {
+    if (timeout) clearTimeout(timeout);
   }
 }

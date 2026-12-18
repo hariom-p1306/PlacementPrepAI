@@ -1,14 +1,23 @@
 import { NextResponse } from "next/server";
 import { safeRedis } from "@/lib/redis";
+import {
+  createRateLimitRedisKey,
+  createUnavailableRateLimitResult,
+  fixedWindowScript,
+  getFixedWindowResult,
+  parsePositiveIntegerLimit,
+} from "@/lib/rate-limit-core.mjs";
 
 type RateLimitInput = {
+  /** Stable identity, normally a Clerk or database user ID. */
   key: string;
   limit?: number;
   windowSeconds?: number;
   prefix?: string;
 };
 
-type RateLimitResult = {
+export type RateLimitResult = {
+  status: "allowed" | "limited" | "unavailable";
   success: boolean;
   limit: number;
   remaining: number;
@@ -16,8 +25,17 @@ type RateLimitResult = {
   retryAfter: number;
 };
 
-function sanitizeKey(key: string) {
-  return key.replace(/[^a-zA-Z0-9:_@.-]/g, "_");
+/** Read a positive integer quota override; invalid values fail closed. */
+export function configuredRateLimit(name: string, fallback: number) {
+  return parsePositiveIntegerLimit(process.env[name], fallback);
+}
+
+function unavailableResult(limit: number, windowSeconds: number): RateLimitResult {
+  return createUnavailableRateLimitResult({
+    limit,
+    windowSeconds,
+    nowSeconds: Math.floor(Date.now() / 1000),
+  }) as RateLimitResult;
 }
 
 export async function rateLimit({
@@ -26,38 +44,44 @@ export async function rateLimit({
   windowSeconds = 60,
   prefix = "rate-limit",
 }: RateLimitInput): Promise<RateLimitResult> {
-  const safeKey = sanitizeKey(key);
-  const redisKey = `${prefix}:${safeKey}`;
+  if (
+    !Number.isSafeInteger(limit) ||
+    limit < 1 ||
+    !Number.isSafeInteger(windowSeconds) ||
+    windowSeconds < 1 ||
+    !key.trim()
+  ) {
+    throw new Error("Invalid rate-limit configuration.");
+  }
+
+  // Do not store raw user IDs or caller-controlled strings in Redis keys.
+  const redisKey = createRateLimitRedisKey(prefix, key);
+  const fallback = unavailableResult(limit, windowSeconds);
 
   return safeRedis<RateLimitResult>(
     async (client) => {
-      const count = await client.incr(redisKey);
+      const [rawCount, rawTtl] = (await client.eval(
+        fixedWindowScript,
+        1,
+        redisKey,
+        String(windowSeconds)
+      )) as [number | string, number | string];
+      const count = Number(rawCount);
+      const ttl = Number(rawTtl);
 
-      if (count === 1) {
-        await client.expire(redisKey, windowSeconds);
+      if (!Number.isSafeInteger(count) || !Number.isFinite(ttl) || ttl < 0) {
+        throw new Error("Invalid Redis rate-limit response.");
       }
 
-      const ttl = await client.ttl(redisKey);
-      const retryAfter = ttl > 0 ? ttl : windowSeconds;
-      const reset = Math.floor(Date.now() / 1000) + retryAfter;
-
-      return {
-        success: count <= limit,
+      return getFixedWindowResult({
+        count,
+        ttl,
         limit,
-        remaining: Math.max(limit - count, 0),
-        reset,
-        retryAfter: count > limit ? retryAfter : 0,
-      };
+        nowSeconds: Math.floor(Date.now() / 1000),
+      }) as RateLimitResult;
     },
-    {
-      // If Redis is down, do not break the app.
-      // We allow the request and log error from safeRedis.
-      success: true,
-      limit,
-      remaining: limit,
-      reset: Math.floor(Date.now() / 1000) + windowSeconds,
-      retryAfter: 0,
-    }
+    fallback,
+    1500
   );
 }
 
@@ -72,14 +96,34 @@ export function rateLimitHeaders(result: RateLimitResult) {
   };
 }
 
-export function tooManyRequestsResponse(result: RateLimitResult) {
+export function tooManyRequestsResponse(
+  result: RateLimitResult,
+  responseFields: Record<string, unknown> = {}
+) {
   return NextResponse.json(
     {
       error: "Too many requests. Please try again after some time.",
+      ...responseFields,
       retryAfter: result.retryAfter,
     },
     {
       status: 429,
+      headers: rateLimitHeaders(result),
+    }
+  );
+}
+
+export function rateLimitUnavailableResponse(
+  result: RateLimitResult,
+  responseFields: Record<string, unknown> = {}
+) {
+  return NextResponse.json(
+    {
+      error: "Rate limiting is temporarily unavailable. Please retry shortly.",
+      ...responseFields,
+    },
+    {
+      status: 503,
       headers: rateLimitHeaders(result),
     }
   );
