@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import axios from "axios";
-import { rateLimit, tooManyRequestsResponse } from "@/lib/rate-limit";
+import {
+  rateLimit,
+  rateLimitUnavailableResponse,
+  tooManyRequestsResponse,
+  configuredRateLimit,
+} from "@/lib/rate-limit";
+import { readJsonWithLimit } from "@/lib/request-body.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,31 +46,47 @@ For placement preparation, focus daily on DSA, project explanation, CS fundament
 export async function POST(req: Request) {
   try {
     const { userId } = await auth();
-
-    const ip =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      req.headers.get("x-real-ip") ||
-      "anonymous-user";
-
-    const limitKey = userId ? `${userId}:mentor` : `${ip}:mentor`;
+    if (!userId) {
+      return NextResponse.json(
+        { reply: "Please sign in to use the AI mentor." },
+        { status: 401 }
+      );
+    }
 
     const limitResult = await rateLimit({
-      key: limitKey,
+      key: `${userId}:mentor`,
       prefix: "ai-api",
-      limit: 10,
+      limit: configuredRateLimit("RATE_LIMIT_MENTOR_PER_MINUTE", 10),
       windowSeconds: 60,
     });
 
-    if (!limitResult.success) {
-      return tooManyRequestsResponse(limitResult);
+    if (limitResult.status === "unavailable") {
+      return rateLimitUnavailableResponse(limitResult);
     }
 
-    const { message } = await req.json();
+    if (!limitResult.success) {
+      return tooManyRequestsResponse(limitResult, {
+        reply: "Too many requests. Please try again shortly.",
+      });
+    }
+
+    const parsedBody = await readJsonWithLimit<Record<string, unknown>>(req, 16 * 1024);
+    if (!parsedBody.success) {
+      return NextResponse.json({ reply: parsedBody.error }, { status: parsedBody.status });
+    }
+    const { message } = parsedBody.data;
 
     if (!message || typeof message !== "string") {
       return NextResponse.json(
         { reply: "Please ask a valid question." },
         { status: 400 }
+      );
+    }
+
+    if (message.length > 12000) {
+      return NextResponse.json(
+        { reply: "Please keep your message under 12,000 characters." },
+        { status: 413 }
       );
     }
 

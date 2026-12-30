@@ -25,6 +25,31 @@ type ResumeAnalysisResult = {
   recommended_roadmap?: string[];
 };
 
+type ResumeJdMatchResult = {
+  match_score?: number;
+  ats_score?: number;
+  skills_match?: number;
+  keyword_match?: number;
+  matched_keywords?: string[];
+  missing_keywords?: string[];
+  strengths?: string[];
+  gaps?: string[];
+  suggested_bullets?: string[];
+  interview_questions?: string[];
+  summary?: string;
+  source?: string;
+  retrieval?: {
+    resumeChunksTotal?: number;
+    jdChunksTotal?: number;
+    resumeChunksUsed?: number;
+    jdChunksUsed?: number;
+    method?: string;
+    vectorStore?: string;
+    embeddingProvider?: string;
+    vectorChunksStored?: number;
+  };
+};
+
 export default function ResumePage() {
   const [resumeText, setResumeText] = useState("");
   const [jobDescription, setJobDescription] = useState("");
@@ -34,7 +59,9 @@ export default function ResumePage() {
   const [fileSize, setFileSize] = useState("");
 
   const [result, setResult] = useState<ResumeAnalysisResult | null>(null);
+  const [matchResult, setMatchResult] = useState<ResumeJdMatchResult | null>(null);
   const [loading, setLoading] = useState(false);
+  const [matchLoading, setMatchLoading] = useState(false);
   const [fileLoading, setFileLoading] = useState(false);
   const [uploadingToS3, setUploadingToS3] = useState(false);
   const [resumeS3Key, setResumeS3Key] = useState("");
@@ -65,10 +92,14 @@ export default function ResumePage() {
       const s3Key = await uploadFileToS3(file);
 
       setResumeS3Key(s3Key);
-      console.log("Resume uploaded to AWS S3:", s3Key);
+      console.log("Resume uploaded to storage:", s3Key);
     } catch (error) {
-      console.error("S3 upload failed:", error);
-      alert("Resume file upload to AWS S3 failed.");
+      console.error("Storage upload failed:", error);
+      alert(
+        error instanceof Error
+          ? `Resume upload failed: ${error.message}`
+          : "Resume file upload failed."
+      );
     } finally {
       setUploadingToS3(false);
     }
@@ -100,7 +131,9 @@ export default function ResumePage() {
           const page = await pdf.getPage(i);
           const content = await page.getTextContent();
 
-          const strings = content.items.map((item: any) => item.str);
+          const strings = content.items.map((item) =>
+            "str" in item ? item.str : ""
+          );
           fullText += strings.join(" ") + "\n";
         }
 
@@ -160,7 +193,7 @@ export default function ResumePage() {
 
       try {
         data = JSON.parse(text);
-      } catch (error) {
+      } catch {
         console.error("Invalid JSON response:", text);
         alert("Invalid response from server.");
         return;
@@ -175,6 +208,42 @@ export default function ResumePage() {
     }
   };
 
+  const matchResumeWithJd = async () => {
+    if (!resumeText.trim()) {
+      alert("Please upload or paste your resume.");
+      return;
+    }
+    if (!jobDescription.trim()) {
+      alert("Please paste a Job Description to run JD matching.");
+      return;
+    }
+
+    setMatchLoading(true);
+    setMatchResult(null);
+
+    try {
+      const res = await fetch("/api/resume/match-jd", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resumeText, targetRole, jobDescription, resumeS3Key }),
+      });
+
+      const text = await res.text();
+      if (!res.ok) {
+        console.error("Resume JD match API error:", text);
+        alert("JD match API failed. Please check backend route.");
+        return;
+      }
+
+      setMatchResult(JSON.parse(text));
+    } catch (err) {
+      console.error("Resume JD match error:", err);
+      alert("Something went wrong while matching resume with JD.");
+    } finally {
+      setMatchLoading(false);
+    }
+  };
+
 const clearAll = () => {
   setResumeText("");
   setJobDescription("");
@@ -183,6 +252,7 @@ const clearAll = () => {
   setFileSize("");
   setResumeS3Key("");
   setResult(null);
+  setMatchResult(null);
 };
 
   const copyResumeText = async () => {
@@ -475,12 +545,12 @@ ${Array.isArray(result.recommended_roadmap) &&
         </div>
       </div>
 
-      {/* Analyze Button */}
-      <div className="flex justify-center mt-5">
+      {/* Analyze Buttons */}
+      <div className="flex flex-col md:flex-row justify-center gap-3 mt-5">
         <button
           onClick={analyzeResume}
           disabled={loading || fileLoading || uploadingToS3 || !resumeText.trim()}
-          className="w-full max-w-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 py-3 rounded-lg font-semibold transition"
+          className="w-full md:max-w-sm bg-blue-600 hover:bg-blue-700 disabled:opacity-50 py-3 rounded-lg font-semibold transition"
         >
           {uploadingToS3
             ? "Uploading Resume..."
@@ -488,7 +558,67 @@ ${Array.isArray(result.recommended_roadmap) &&
               ? "Analyzing Resume..."
               : "Analyze Resume"}
         </button>
+
+        <button
+          onClick={matchResumeWithJd}
+          disabled={matchLoading || fileLoading || uploadingToS3 || !resumeText.trim() || !jobDescription.trim()}
+          className="w-full md:max-w-sm bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 py-3 rounded-lg font-semibold transition"
+          title={!jobDescription.trim() ? "Paste a Job Description to enable JD matching" : "Match resume against the job description"}
+        >
+          {matchLoading ? "Matching with JD..." : "Match Resume with JD (RAG)"}
+        </button>
       </div>
+      {!jobDescription.trim() && (
+        <p className="text-center text-xs text-gray-500 mt-2">
+          JD matching needs a job description. The normal resume analysis can still run without it.
+        </p>
+      )}
+
+      {/* JD Match Results (RAG MVP) */}
+      {matchResult && (
+        <div className="mt-8 bg-gray-900 border border-emerald-800/60 rounded-xl p-5">
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2 mb-4">
+            <div>
+              <h2 className="text-2xl font-bold">JD Match Result (Hybrid RAG)</h2>
+              <p className="text-gray-400 text-sm mt-1">
+                {matchResult.summary || "Resume matched against the provided job description."}
+              </p>
+            </div>
+            <div className="text-xs text-gray-400 bg-black/30 border border-gray-800 rounded-lg px-3 py-2">
+              <div>Source: <span className="text-gray-200">{matchResult.source || "ai"}</span></div>
+              <div>Retrieval: <span className="text-gray-200">{matchResult.retrieval?.method || "lexical-chunk-retrieval"}</span></div>
+              <div>
+                Chunks used: <span className="text-gray-200">JD {matchResult.retrieval?.jdChunksUsed ?? 0}/{matchResult.retrieval?.jdChunksTotal ?? 0}, Resume {matchResult.retrieval?.resumeChunksUsed ?? 0}/{matchResult.retrieval?.resumeChunksTotal ?? 0}</span>
+              </div>
+              {matchResult.retrieval?.vectorStore && (
+                <div>Embeddings: <span className="text-gray-200">{matchResult.retrieval.embeddingProvider} · {matchResult.retrieval.vectorChunksStored ?? 0} chunks in pgvector</span></div>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+            <ScoreCard title="JD Match" value={`${matchResult.match_score ?? 0}%`} subtitle="Overall JD fit" color="text-emerald-400" />
+            <ScoreCard title="ATS Match" value={`${matchResult.ats_score ?? 0}%`} subtitle="JD-based ATS estimate" color="text-yellow-400" />
+            <ScoreCard title="Skills Match" value={`${matchResult.skills_match ?? 0}%`} subtitle="Role/JD skills" color="text-blue-400" />
+            <ScoreCard title="Keyword Match" value={`${matchResult.keyword_match ?? 0}%`} subtitle="JD keyword overlap" color="text-purple-400" />
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
+            <FeedbackCard title="Matched Keywords" icon="+" color="text-green-400" items={matchResult.matched_keywords} />
+            <FeedbackCard title="Missing Keywords" icon="!" color="text-yellow-400" items={matchResult.missing_keywords} />
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
+            <FeedbackCard title="Strengths for this JD" icon="+" color="text-green-400" items={matchResult.strengths} />
+            <FeedbackCard title="Gaps / Improvements" icon="-" color="text-red-400" items={matchResult.gaps} />
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
+            <FeedbackCard title="Suggested Resume Bullets" icon="*" color="text-blue-400" items={matchResult.suggested_bullets} />
+            <FeedbackCard title="JD-Based Interview Questions" icon="?" color="text-purple-400" items={matchResult.interview_questions} />
+          </div>
+        </div>
+      )}
 
       {/* Results */}
       {result && (

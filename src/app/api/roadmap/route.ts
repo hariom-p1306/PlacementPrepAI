@@ -1,5 +1,13 @@
 import { NextResponse } from "next/server";
 import axios from "axios";
+import { auth } from "@clerk/nextjs/server";
+import {
+  rateLimit,
+  rateLimitUnavailableResponse,
+  tooManyRequestsResponse,
+  configuredRateLimit,
+} from "@/lib/rate-limit";
+import { readJsonWithLimit } from "@/lib/request-body.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -178,7 +186,16 @@ function getErrorMessage(error: unknown) {
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
+    const { userId } = await auth();
+    if (!userId) {
+      return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    }
+
+    const parsedBody = await readJsonWithLimit<Record<string, unknown>>(req, 8 * 1024);
+    if (!parsedBody.success) {
+      return NextResponse.json({ error: parsedBody.error, steps: [] }, { status: parsedBody.status });
+    }
+    const body = parsedBody.data;
 
     const goal =
       typeof body.goal === "string" && body.goal.trim()
@@ -205,6 +222,19 @@ export async function POST(req: Request) {
         { error: "Goal is required.", steps: [] },
         { status: 400 }
       );
+    }
+
+    const limitResult = await rateLimit({
+      key: `${userId}:roadmap`,
+      prefix: "ai-api",
+      limit: configuredRateLimit("RATE_LIMIT_ROADMAP_PER_5_MINUTES", 5),
+      windowSeconds: 300,
+    });
+    if (limitResult.status === "unavailable") {
+      return rateLimitUnavailableResponse(limitResult, { steps: [] });
+    }
+    if (!limitResult.success) {
+      return tooManyRequestsResponse(limitResult, { steps: [] });
     }
 
     if (!process.env.GROQ_API_KEY) {

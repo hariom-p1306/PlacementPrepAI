@@ -2,16 +2,29 @@ import { NextResponse } from "next/server";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { auth } from "@clerk/nextjs/server";
-import { s3BucketName, s3Client } from "@/lib/s3";
+import {
+  s3BucketName,
+  getS3Client,
+  getS3ConfigError,
+  getStorageProvider,
+} from "@/lib/s3";
+import {
+  allowedUploadTypes,
+  MAX_UPLOAD_BYTES,
+  buildResumeObjectKey,
+} from "@/lib/upload-policy";
+import {
+  rateLimit,
+  rateLimitUnavailableResponse,
+  tooManyRequestsResponse,
+  configuredRateLimit,
+} from "@/lib/rate-limit";
+import { readJsonWithLimit } from "@/lib/request-body.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const allowedTypes = [
-  "application/pdf",
-  "text/plain",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-];
+const allowedTypes = allowedUploadTypes;
 
 export async function POST(req: Request) {
   try {
@@ -24,12 +37,30 @@ export async function POST(req: Request) {
       );
     }
 
-    const { fileName, fileType } = await req.json();
+    const parsedBody = await readJsonWithLimit<Record<string, unknown>>(req, 4096);
+    if (!parsedBody.success) {
+      return NextResponse.json({ error: parsedBody.error }, { status: parsedBody.status });
+    }
+    const { fileName, fileType, fileSize } = parsedBody.data;
 
-    if (!fileName || !fileType) {
+    if (
+      typeof fileName !== "string" ||
+      typeof fileType !== "string" ||
+      typeof fileSize !== "number" ||
+      !Number.isSafeInteger(fileSize) ||
+      fileSize < 1
+    ) {
       return NextResponse.json(
-        { error: "fileName and fileType are required." },
+        { error: "fileName, fileType, and fileSize are required." },
         { status: 400 }
+      );
+    }
+
+    const maxFileSize = MAX_UPLOAD_BYTES;
+    if (fileSize > maxFileSize) {
+      return NextResponse.json(
+        { error: "Files must be 5 MB or smaller." },
+        { status: 413 }
       );
     }
 
@@ -40,17 +71,44 @@ export async function POST(req: Request) {
       );
     }
 
-    const safeFileName = String(fileName).replace(/[^a-zA-Z0-9._-]/g, "_");
+    const limitResult = await rateLimit({
+      key: `${userId}:presigned-url`,
+      prefix: "upload-api",
+      limit: configuredRateLimit("RATE_LIMIT_PRESIGNED_URLS_PER_10_MINUTES", 10),
+      windowSeconds: 600,
+    });
+    if (limitResult.status === "unavailable") {
+      return rateLimitUnavailableResponse(limitResult);
+    }
+    if (!limitResult.success) {
+      return tooManyRequestsResponse(limitResult);
+    }
 
-    const key = `users/${userId}/resumes/${Date.now()}-${safeFileName}`;
+    const key = buildResumeObjectKey(userId, fileName);
+
+    // Local disk provider: browser PUTs directly to our own route (no cloud/billing).
+    // S3/R2 path below is untouched.
+    if (getStorageProvider() === "local") {
+      return NextResponse.json({
+        uploadUrl: `/api/upload/local?key=${encodeURIComponent(key)}`,
+        key,
+        storageProvider: "local",
+      });
+    }
+
+    const s3ConfigError = getS3ConfigError();
+    if (s3ConfigError) {
+      return NextResponse.json({ error: s3ConfigError }, { status: 500 });
+    }
 
     const command = new PutObjectCommand({
       Bucket: s3BucketName,
       Key: key,
       ContentType: fileType,
+      ContentLength: fileSize,
     });
 
-    const uploadUrl = await getSignedUrl(s3Client, command, {
+    const uploadUrl = await getSignedUrl(getS3Client(), command, {
       expiresIn: 60,
     });
 

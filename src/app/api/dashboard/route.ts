@@ -1,11 +1,22 @@
+
 import { NextResponse } from "next/server";
+import { auth, currentUser } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
-import { getCurrentDbUser } from "@/lib/user";
 import { getDashboardResumeAtsScore } from "@/lib/dashboard-metrics.mjs";
+import {
+  rateLimit,
+  rateLimitUnavailableResponse,
+  tooManyRequestsResponse,
+  configuredRateLimit,
+} from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
+
+type DashboardDbUser = {
+  id: string;
+};
 
 type CompletedInterview = {
   id: string;
@@ -86,12 +97,15 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return Promise.race([
     promise,
     new Promise<T>((_, reject) =>
-      setTimeout(() => reject(new Error("Dashboard request timeout")), ms)
+      setTimeout(
+        () => reject(new Error("Dashboard request timeout")),
+        ms
+      )
     ),
   ]);
 }
 
-function getErrorMessage(error: unknown) {
+function getErrorMessage(error: unknown): string {
   if (error instanceof Error) {
     return error.message;
   }
@@ -99,7 +113,7 @@ function getErrorMessage(error: unknown) {
   return "Unknown error occurred.";
 }
 
-function formatDate(date?: Date | null) {
+function formatDate(date?: Date | null): string {
   if (!date) return "Recently";
 
   return new Intl.DateTimeFormat("en-IN", {
@@ -109,7 +123,64 @@ function formatDate(date?: Date | null) {
   }).format(date);
 }
 
-function buildWeakAreas(answers: InterviewAnswerWeakness[]): WeakArea[] {
+// Dashboard-specific user lookup.
+// Existing users do not need a Clerk profile API request.
+async function getDashboardDbUser(): Promise<DashboardDbUser | null> {
+  const { userId } = await auth();
+
+  if (!userId) {
+    return null;
+  }
+
+  // Fast path: existing database user
+  const existingUser = await prisma.user.findUnique({
+    where: {
+      clerkId: userId,
+    },
+    select: {
+      id: true,
+    },
+  });
+
+  if (existingUser) {
+    return existingUser;
+  }
+
+  // Slow path: only for users missing from the database
+  let clerkUser = null;
+
+  try {
+    clerkUser = await currentUser();
+  } catch (error) {
+    console.error("CLERK CURRENT USER ERROR:", error);
+  }
+
+  const email =
+    clerkUser?.emailAddresses?.[0]?.emailAddress ?? null;
+
+  const name =
+    clerkUser?.fullName ?? clerkUser?.username ?? null;
+
+  // Upsert handles concurrent first-time requests safely.
+  return prisma.user.upsert({
+    where: {
+      clerkId: userId,
+    },
+    update: {},
+    create: {
+      clerkId: userId,
+      name,
+      email,
+    },
+    select: {
+      id: true,
+    },
+  });
+}
+
+function buildWeakAreas(
+  answers: InterviewAnswerWeakness[]
+): WeakArea[] {
   const weaknessMap = new Map<string, number>();
 
   for (const answer of answers) {
@@ -118,16 +189,20 @@ function buildWeakAreas(answers: InterviewAnswerWeakness[]): WeakArea[] {
 
       if (!cleanWeakness) continue;
 
-      weaknessMap.set(cleanWeakness, (weaknessMap.get(cleanWeakness) || 0) + 1);
+      weaknessMap.set(
+        cleanWeakness,
+        (weaknessMap.get(cleanWeakness) || 0) + 1
+      );
     }
   }
 
-  const totalWeaknessCount = Array.from(weaknessMap.values()).reduce(
-    (sum: number, count: number) => sum + count,
-    0
-  );
+  const totalWeaknessCount = Array.from(
+    weaknessMap.values()
+  ).reduce((sum, count) => sum + count, 0);
 
-  if (totalWeaknessCount === 0) return [];
+  if (totalWeaknessCount === 0) {
+    return [];
+  }
 
   return Array.from(weaknessMap.entries())
     .sort((a, b) => b[1] - a[1])
@@ -135,20 +210,14 @@ function buildWeakAreas(answers: InterviewAnswerWeakness[]): WeakArea[] {
     .map(([name, count]) => ({
       name,
       count,
-      percent: Math.round((count / totalWeaknessCount) * 100),
+      percent: Math.round(
+        (count / totalWeaknessCount) * 100
+      ),
     }));
 }
 
-async function getPostgresDashboard() {
-  const dbUser = await getCurrentDbUser();
-
-  if (!dbUser) {
-    return {
-      ...fallbackDashboard,
-      error: "Unauthorized. Please login first.",
-    };
-  }
-
+async function getPostgresDashboard(dbUser: DashboardDbUser) {
+  // Fetch dashboard data concurrently.
   const [
     completedInterviewsData,
     allInterviewAnswersData,
@@ -218,35 +287,37 @@ async function getPostgresDashboard() {
   const allInterviewAnswers =
     allInterviewAnswersData as InterviewAnswerWeakness[];
 
-  const resumeAnalyses = resumeAnalysesData as ResumeAnalysisSummary[];
+  const resumeAnalyses =
+    resumeAnalysesData as ResumeAnalysisSummary[];
 
   const totalInterviews = completedInterviews.length;
 
   const scoredInterviews = completedInterviews.filter(
-    (session: CompletedInterview) => session.averageScore !== null
+    (session) => session.averageScore !== null
   );
 
   const averageScore =
     scoredInterviews.length > 0
       ? Number(
-          (
-            scoredInterviews.reduce(
-              (sum: number, session: CompletedInterview) =>
-                sum + Number(session.averageScore || 0),
-              0
-            ) / scoredInterviews.length
-          ).toFixed(1)
-        )
+        (
+          scoredInterviews.reduce(
+            (sum, session) =>
+              sum + Number(session.averageScore || 0),
+            0
+          ) / scoredInterviews.length
+        ).toFixed(1)
+      )
       : 0;
 
   const dsaSolved = completedInterviews.filter(
-    (session: CompletedInterview) => session.interviewType === "DSA"
+    (session) => session.interviewType === "DSA"
   ).length;
 
-  const resumeAtsScore = getDashboardResumeAtsScore(resumeAnalyses[0]);
+  const resumeAtsScore =
+    getDashboardResumeAtsScore(resumeAnalyses[0]);
 
-  const interviewResults: InterviewResult[] = completedInterviews.map(
-    (session: CompletedInterview) => ({
+  const interviewResults: InterviewResult[] =
+    completedInterviews.map((session) => ({
       id: session.id,
       interviewType: session.interviewType,
       topic: session.topic,
@@ -255,11 +326,10 @@ async function getPostgresDashboard() {
       totalScore: session.totalScore || 0,
       averageScore: session.averageScore || 0,
       createdAt: session.completedAt || session.startedAt,
-    })
-  );
+    }));
 
-  const resumeResults: ResumeResult[] = resumeAnalyses.map(
-    (analysis: ResumeAnalysisSummary) => ({
+  const resumeResults: ResumeResult[] =
+    resumeAnalyses.map((analysis) => ({
       id: analysis.id,
       targetRole: analysis.targetRole,
       score: analysis.score,
@@ -267,19 +337,17 @@ async function getPostgresDashboard() {
       skillsMatch: analysis.skillsMatch,
       keywordMatch: analysis.keywordMatch,
       createdAt: analysis.createdAt,
-    })
-  );
+    }));
 
-  const interviewActivities: RecentActivityWithTimestamp[] = completedInterviews
-    .slice(0, 5)
-    .map((session: CompletedInterview) => {
-      const activityDate = session.completedAt || session.startedAt;
+  const interviewActivities: RecentActivityWithTimestamp[] =
+    completedInterviews.slice(0, 5).map((session) => {
+      const activityDate =
+        session.completedAt || session.startedAt;
 
       return {
         title: `${session.interviewType} Interview`,
-        subtitle: `${session.topic || "General"} • ${
-          session.difficulty || "Easy"
-        }`,
+        subtitle: `${session.topic || "General"} • ${session.difficulty || "Easy"
+          }`,
         score: `${session.averageScore || 0}/10`,
         date: formatDate(activityDate),
         type: "INTERVIEW",
@@ -287,9 +355,8 @@ async function getPostgresDashboard() {
       };
     });
 
-  const resumeActivities: RecentActivityWithTimestamp[] = resumeAnalyses
-    .slice(0, 5)
-    .map((analysis: ResumeAnalysisSummary) => ({
+  const resumeActivities: RecentActivityWithTimestamp[] =
+    resumeAnalyses.slice(0, 5).map((analysis) => ({
       title: "Resume Analysis",
       subtitle: analysis.targetRole,
       score: `${Math.round(analysis.atsScore || 0)}% ATS`,
@@ -303,12 +370,14 @@ async function getPostgresDashboard() {
     ...resumeActivities,
   ]
     .sort(
-      (a: RecentActivityWithTimestamp, b: RecentActivityWithTimestamp) =>
-        b.sortTimestamp - a.sortTimestamp
+      (a, b) => b.sortTimestamp - a.sortTimestamp
     )
     .slice(0, 8)
-    .map(({ sortTimestamp, ...activity }) => activity);
-
+    .map((activity) => {
+      const result = { ...activity };
+      delete (result as Partial<typeof result>).sortTimestamp;
+      return result;
+    });
   return {
     totalInterviews,
     averageScore,
@@ -323,11 +392,55 @@ async function getPostgresDashboard() {
 
 export async function GET() {
   try {
-    const dashboard = await withTimeout(getPostgresDashboard(), 15000);
+    const dbUser = await getDashboardDbUser();
 
-    return NextResponse.json(dashboard, { status: 200 });
+    if (!dbUser) {
+      return NextResponse.json(
+        {
+          ...fallbackDashboard,
+          error: "Unauthorized. Please login first.",
+        },
+        { status: 401 }
+      );
+    }
+
+    const limitResult = await rateLimit({
+      key: `${dbUser.id}:dashboard`,
+      prefix: "read-api",
+      limit: configuredRateLimit(
+        "RATE_LIMIT_DASHBOARD_PER_MINUTE",
+        60
+      ),
+      windowSeconds: 60,
+    });
+
+    if (limitResult.status === "unavailable") {
+      return rateLimitUnavailableResponse(
+        limitResult,
+        fallbackDashboard
+      );
+    }
+
+    if (!limitResult.success) {
+      return tooManyRequestsResponse(
+        limitResult,
+        fallbackDashboard
+      );
+    }
+
+    const dashboard = await withTimeout(
+      getPostgresDashboard(dbUser),
+      15000
+    );
+
+    return NextResponse.json(dashboard, {
+      status: 200,
+    });
   } catch (error: unknown) {
-    console.error("DASHBOARD API ERROR:", getErrorMessage(error));
+    console.error(
+      "DASHBOARD API ERROR:",
+      getErrorMessage(error)
+    );
 
     return NextResponse.json(
       {

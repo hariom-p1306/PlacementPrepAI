@@ -1,8 +1,10 @@
+
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useInterviewStore } from "@/features/interview/interview.store";
+import { DSA_QUESTIONS } from "@/data/dsaQuestions";
 
 const interviewCategories = [
   {
@@ -42,12 +44,12 @@ const difficultyLevels = [
   },
   {
     label: "Hard",
-    description: "Scenario-based but fresher-friendly questions",
+    description: "Advanced scenario-based questions",
   },
 ];
 
 const topicsByCategory: Record<string, string[]> = {
-  DSA: ["Array", "String", "Linked List", "Stack", "Queue", "Recursion", "DP"],
+  DSA: [],
   HR: [
     "Introduction",
     "Strengths & Weaknesses",
@@ -76,37 +78,107 @@ const topicsByCategory: Record<string, string[]> = {
   ],
 };
 
+const nonDsaDifficulties = ["Easy", "Medium", "Hard"];
+
 export default function StartPage() {
   const router = useRouter();
-
   const reset = useInterviewStore((state) => state.reset);
-  // const setConfig = useInterviewStore((state) => state.setConfig);
 
-  const [selected, setSelected] = useState<string>("DSA");
-  const [topic, setTopic] = useState<string>(topicsByCategory.DSA[0]);
-  const [difficulty, setDifficulty] = useState<string>("Easy");
+  const [selected, setSelected] = useState("DSA");
+  const [topic, setTopic] = useState("Array");
+  const [difficulty, setDifficulty] = useState("Easy");
+
+  // Derive DSA topics directly from the question bank.
+  const dsaTopics = useMemo(
+    () => [...new Set(DSA_QUESTIONS.map((question) => question.topic))],
+    []
+  );
+
+  // Get only difficulties that have questions for the selected topic.
+  const availableDifficulties = useMemo(() => {
+    if (selected !== "DSA") {
+      return nonDsaDifficulties;
+    }
+
+    return difficultyLevels
+      .map((level) => level.label)
+      .filter((level) =>
+        DSA_QUESTIONS.some(
+          (question) =>
+            question.topic === topic && question.difficulty === level
+        )
+      );
+  }, [selected, topic]);
+
+  const availableTopics =
+    selected === "DSA" ? dsaTopics : topicsByCategory[selected] || [];
 
   const handleCategoryChange = (category: string) => {
+    const nextTopics =
+      category === "DSA"
+        ? dsaTopics
+        : topicsByCategory[category] || [];
+
+    const nextTopic = nextTopics[0] || "";
+
     setSelected(category);
-    setTopic(topicsByCategory[category][0]);
-    setDifficulty("Easy");
+    setTopic(nextTopic);
+
+    if (category === "DSA") {
+      const firstAvailableDifficulty =
+        difficultyLevels.find((level) =>
+          DSA_QUESTIONS.some(
+            (question) =>
+              question.topic === nextTopic &&
+              question.difficulty === level.label
+          )
+        )?.label || "Easy";
+
+      setDifficulty(firstAvailableDifficulty);
+    } else {
+      setDifficulty("Easy");
+    }
   };
 
-const handleStart = () => {
-  if (!selected) return;
+  const handleTopicChange = (nextTopic: string) => {
+    setTopic(nextTopic);
 
-  const interviewConfig = {
-    interviewType: selected,
-    topic,
-    difficulty,
+    if (selected === "DSA") {
+      const firstAvailableDifficulty =
+        difficultyLevels.find((level) =>
+          DSA_QUESTIONS.some(
+            (question) =>
+              question.topic === nextTopic &&
+              question.difficulty === level.label
+          )
+        )?.label || "Easy";
+
+      setDifficulty(firstAvailableDifficulty);
+    }
   };
 
-  reset();
+  const canStart =
+    Boolean(selected) &&
+    Boolean(topic) &&
+    availableDifficulties.includes(difficulty);
 
-  localStorage.setItem("interviewConfig", JSON.stringify(interviewConfig));
+  const handleStart = () => {
+    if (!canStart) return;
 
-  router.push("/interview/session");
-};
+    const interviewConfig = {
+      interviewType: selected,
+      topic,
+      difficulty,
+    };
+
+    reset();
+    localStorage.setItem(
+      "interviewConfig",
+      JSON.stringify(interviewConfig)
+    );
+
+    router.push("/interview/session");
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-black via-gray-950 to-gray-900 flex items-center justify-center text-white px-4 py-10">
@@ -146,7 +218,9 @@ const handleStart = () => {
                 >
                   <div className="flex items-center gap-3 mb-2">
                     <span className="text-2xl">{category.icon}</span>
-                    <span className="font-bold text-lg">{category.label}</span>
+                    <span className="font-bold text-lg">
+                      {category.label}
+                    </span>
                   </div>
 
                   <p className="text-sm text-gray-400 leading-6">
@@ -159,14 +233,16 @@ const handleStart = () => {
         </div>
 
         <div className="mb-7">
-          <h2 className="text-lg font-semibold mb-3">2. Select Topic</h2>
+          <h2 className="text-lg font-semibold mb-3">
+            2. Select Topic
+          </h2>
 
           <select
             value={topic}
-            onChange={(e) => setTopic(e.target.value)}
+            onChange={(event) => handleTopicChange(event.target.value)}
             className="w-full bg-gray-950 border border-gray-700 rounded-xl px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
           >
-            {topicsByCategory[selected].map((topicName) => (
+            {availableTopics.map((topicName) => (
               <option key={topicName} value={topicName}>
                 {topicName}
               </option>
@@ -181,16 +257,24 @@ const handleStart = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             {difficultyLevels.map((level) => {
+              const isAvailable = availableDifficulties.includes(
+                level.label
+              );
               const isActive = difficulty === level.label;
 
               return (
                 <button
                   key={level.label}
-                  onClick={() => setDifficulty(level.label)}
+                  onClick={() =>
+                    isAvailable && setDifficulty(level.label)
+                  }
+                  disabled={!isAvailable}
                   className={`p-4 rounded-xl border text-left transition-all ${
-                    isActive
-                      ? "bg-green-600/20 border-green-500 shadow-lg shadow-green-950/40"
-                      : "bg-gray-800 border-gray-700 hover:border-green-400"
+                    !isAvailable
+                      ? "bg-gray-900 border-gray-800 opacity-40 cursor-not-allowed"
+                      : isActive
+                        ? "bg-green-600/20 border-green-500 shadow-lg shadow-green-950/40"
+                        : "bg-gray-800 border-gray-700 hover:border-green-400"
                   }`}
                   type="button"
                 >
@@ -203,7 +287,9 @@ const handleStart = () => {
                   </p>
 
                   <p className="text-sm text-gray-400 mt-1">
-                    {level.description}
+                    {isAvailable
+                      ? level.description
+                      : "No questions available yet"}
                   </p>
                 </button>
               );
@@ -212,7 +298,9 @@ const handleStart = () => {
         </div>
 
         <div className="bg-gray-950 border border-gray-800 rounded-xl p-4 mb-7">
-          <h3 className="font-semibold mb-4">Selected Interview Setup</h3>
+          <h3 className="font-semibold mb-4">
+            Selected Interview Setup
+          </h3>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="bg-gray-900 border border-gray-800 rounded-lg p-3">
@@ -248,9 +336,9 @@ const handleStart = () => {
 
         <button
           onClick={handleStart}
-          disabled={!selected}
+          disabled={!canStart}
           className={`w-full py-3 rounded-xl text-lg font-semibold transition ${
-            selected
+            canStart
               ? "bg-blue-600 hover:bg-blue-700"
               : "bg-gray-600 cursor-not-allowed"
           }`}

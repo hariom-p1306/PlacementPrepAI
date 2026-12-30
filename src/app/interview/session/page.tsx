@@ -176,7 +176,7 @@ How it is used in programming:`;
 
       if (!res.ok) {
         console.error("Question generation failed:", data);
-        setQuestion("Failed to generate question. Please try again.");
+        setQuestion(data.error || "Failed to generate question. Please try again.");
         return;
       }
 

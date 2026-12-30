@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { getCurrentDbUser } from "@/lib/user";
 import { prisma } from "@/lib/prisma";
+import {
+  rateLimit,
+  rateLimitUnavailableResponse,
+  tooManyRequestsResponse,
+  configuredRateLimit,
+} from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,6 +33,25 @@ export async function DELETE() {
         },
         { status: 401 }
       );
+    }
+
+    const limitResult = await rateLimit({
+      key: `${dbUser.id}:interview-cleanup`,
+      prefix: "write-api",
+      limit: configuredRateLimit("RATE_LIMIT_INTERVIEW_CLEANUP_PER_MINUTE", 10),
+      windowSeconds: 60,
+    });
+    if (limitResult.status === "unavailable") {
+      return rateLimitUnavailableResponse(limitResult, {
+        success: false,
+        deletedCount: 0,
+      });
+    }
+    if (!limitResult.success) {
+      return tooManyRequestsResponse(limitResult, {
+        success: false,
+        deletedCount: 0,
+      });
     }
 
     const result = await prisma.interviewSession.deleteMany({

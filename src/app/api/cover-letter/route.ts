@@ -1,5 +1,13 @@
 import { NextResponse } from "next/server";
 import axios from "axios";
+import { auth } from "@clerk/nextjs/server";
+import {
+  rateLimit,
+  rateLimitUnavailableResponse,
+  tooManyRequestsResponse,
+  configuredRateLimit,
+} from "@/lib/rate-limit";
+import { readJsonWithLimit } from "@/lib/request-body.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -51,18 +59,27 @@ ${name || "Your Name"}`;
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
+    const { userId } = await auth();
+    if (!userId) {
+      return NextResponse.json({ letter: "", error: "Unauthorized." }, { status: 401 });
+    }
 
-    const name = typeof body.name === "string" ? body.name.trim() : "";
-    const role = typeof body.role === "string" ? body.role.trim() : "";
+    const parsedBody = await readJsonWithLimit<Record<string, unknown>>(req, 32 * 1024);
+    if (!parsedBody.success) {
+      return NextResponse.json({ letter: "", error: parsedBody.error }, { status: parsedBody.status });
+    }
+    const body = parsedBody.data;
+
+    const name = typeof body.name === "string" ? body.name.trim().slice(0, 160) : "";
+    const role = typeof body.role === "string" ? body.role.trim().slice(0, 160) : "";
     const company =
-      typeof body.company === "string" ? body.company.trim() : "";
-    const skills = typeof body.skills === "string" ? body.skills.trim() : "";
+      typeof body.company === "string" ? body.company.trim().slice(0, 160) : "";
+    const skills = typeof body.skills === "string" ? body.skills.trim().slice(0, 4000) : "";
     const experience =
-      typeof body.experience === "string" ? body.experience.trim() : "";
+      typeof body.experience === "string" ? body.experience.trim().slice(0, 8000) : "";
     const jobDescription =
       typeof body.jobDescription === "string"
-        ? body.jobDescription.trim()
+        ? body.jobDescription.trim().slice(0, 12000)
         : "";
     const tone = typeof body.tone === "string" ? body.tone.trim() : "Formal";
 
@@ -74,6 +91,19 @@ export async function POST(req: Request) {
         },
         { status: 400 }
       );
+    }
+
+    const limitResult = await rateLimit({
+      key: `${userId}:cover-letter`,
+      prefix: "ai-api",
+      limit: configuredRateLimit("RATE_LIMIT_COVER_LETTER_PER_5_MINUTES", 5),
+      windowSeconds: 300,
+    });
+    if (limitResult.status === "unavailable") {
+      return rateLimitUnavailableResponse(limitResult, { letter: "" });
+    }
+    if (!limitResult.success) {
+      return tooManyRequestsResponse(limitResult, { letter: "" });
     }
 
     if (!process.env.GROQ_API_KEY) {

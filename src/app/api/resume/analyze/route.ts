@@ -3,7 +3,13 @@ import axios from "axios";
 import { saveResumeProgress } from "@/lib/progress";
 import { getCurrentDbUser } from "@/lib/user";
 import { prisma } from "@/lib/prisma";
-import { rateLimit, tooManyRequestsResponse } from "@/lib/rate-limit";
+import {
+  rateLimit,
+  rateLimitUnavailableResponse,
+  tooManyRequestsResponse,
+  configuredRateLimit,
+} from "@/lib/rate-limit";
+import { readJsonWithLimit } from "@/lib/request-body.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -322,20 +328,35 @@ export async function POST(req: Request) {
     const limitResult = await rateLimit({
       key: `${dbUser.id}:resume-analyze`,
       prefix: "ai-api",
-      limit: 5,
+      limit: configuredRateLimit("RATE_LIMIT_RESUME_ANALYZE_PER_5_MINUTES", 5),
       windowSeconds: 300,
     });
+
+    if (limitResult.status === "unavailable") {
+      return rateLimitUnavailableResponse(limitResult);
+    }
 
     if (!limitResult.success) {
       return tooManyRequestsResponse(limitResult);
     }
 
-    const { resumeText, targetRole, jobDescription } = await req.json();
+    const parsedBody = await readJsonWithLimit<Record<string, unknown>>(req, 128 * 1024);
+    if (!parsedBody.success) {
+      return NextResponse.json({ error: parsedBody.error }, { status: parsedBody.status });
+    }
+    const { resumeText, targetRole, jobDescription } = parsedBody.data;
 
     if (!resumeText || typeof resumeText !== "string") {
       return NextResponse.json(
         { error: "Resume text is required." },
         { status: 400 }
+      );
+    }
+
+    if (resumeText.length > 90_000 || (typeof jobDescription === "string" && jobDescription.length > 24_000)) {
+      return NextResponse.json(
+        { error: "Resume text or job description exceeds the allowed size." },
+        { status: 413 }
       );
     }
 

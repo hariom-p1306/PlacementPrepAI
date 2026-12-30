@@ -1,4 +1,4 @@
-export type DsaDifficulty = "Easy" | "Medium";
+export type DsaDifficulty = "Easy" | "Medium" | "Hard";
 export type DsaTopic =
   | "Array"
   | "String"

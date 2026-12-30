@@ -1,13 +1,23 @@
+
 import { NextResponse } from "next/server";
 import axios from "axios";
 import { saveInterviewProgress } from "@/lib/progress";
 import { getCurrentDbUser } from "@/lib/user";
+import { prisma } from "@/lib/prisma";
+
 import {
   completeInterviewSession,
   saveInterviewAnswer,
   saveUsedQuestion,
 } from "@/lib/interview-history";
-import { rateLimit, tooManyRequestsResponse } from "@/lib/rate-limit";
+
+import {
+  rateLimit,
+  rateLimitUnavailableResponse,
+  tooManyRequestsResponse,
+  configuredRateLimit,
+} from "@/lib/rate-limit";
+import { readJsonWithLimit } from "@/lib/request-body.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -183,17 +193,25 @@ export async function POST(req: Request) {
   let answer = "";
 
   try {
-    const body = await req.json();
+    const parsedBody = await readJsonWithLimit<Record<string, unknown>>(req, 40 * 1024);
+    if (!parsedBody.success) {
+      return NextResponse.json({ error: parsedBody.error }, { status: parsedBody.status });
+    }
+    const body = parsedBody.data;
 
     sessionId = typeof body.sessionId === "string" ? body.sessionId : "";
     question = typeof body.question === "string" ? body.question : "";
     answer = typeof body.answer === "string" ? body.answer : "";
+
     interviewType =
       typeof body.interviewType === "string" ? body.interviewType : "General";
+
     topic = typeof body.topic === "string" ? body.topic : null;
+
     difficulty =
       typeof body.difficulty === "string" ? body.difficulty : null;
 
+    // 1. Authenticate user
     const dbUser = await getCurrentDbUser();
 
     if (!dbUser) {
@@ -203,17 +221,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const limitResult = await rateLimit({
-      key: `${dbUser.id}:interview-evaluate`,
-      prefix: "ai-api",
-      limit: 10,
-      windowSeconds: 60,
-    });
-
-    if (!limitResult.success) {
-      return tooManyRequestsResponse(limitResult);
-    }
-
+    // 2. Validate session ID
     if (!sessionId) {
       return NextResponse.json(
         { error: "Session ID is required." },
@@ -221,6 +229,44 @@ export async function POST(req: Request) {
       );
     }
 
+    // 3. Verify session ownership
+    let session;
+
+    try {
+      session = await prisma.interviewSession.findFirst({
+        where: {
+          id: sessionId,
+          userId: dbUser.id,
+        },
+        select: {
+          id: true,
+        },
+      });
+    } catch (error: unknown) {
+      console.error(
+        "INTERVIEW SESSION OWNERSHIP CHECK ERROR:",
+        getErrorMessage(error)
+      );
+
+      return NextResponse.json(
+        { error: "Unable to verify interview session." },
+        {
+          status: 503,
+          headers: {
+            "Retry-After": "5",
+          },
+        }
+      );
+    }
+
+    if (!session) {
+      return NextResponse.json(
+        { error: "Interview session not found." },
+        { status: 404 }
+      );
+    }
+
+    // 4. Validate question before consuming rate limit
     if (!question) {
       return NextResponse.json(
         { error: "Question is required." },
@@ -228,6 +274,23 @@ export async function POST(req: Request) {
       );
     }
 
+    // 5. Apply existing rate limit
+    const limitResult = await rateLimit({
+      key: `${dbUser.id}:interview-evaluate`,
+      prefix: "ai-api",
+      limit: configuredRateLimit("RATE_LIMIT_INTERVIEW_EVALUATE_PER_MINUTE", 10),
+      windowSeconds: 60,
+    });
+
+    if (limitResult.status === "unavailable") {
+      return rateLimitUnavailableResponse(limitResult);
+    }
+
+    if (!limitResult.success) {
+      return tooManyRequestsResponse(limitResult);
+    }
+
+    // 6. Handle empty answer
     if (!answer.trim()) {
       const fallbackResult = getFallbackResult("Answer is empty.");
 
@@ -251,6 +314,7 @@ export async function POST(req: Request) {
       return NextResponse.json(fallbackResult, { status: 200 });
     }
 
+    // 7. Handle missing Groq API key
     if (!process.env.GROQ_API_KEY) {
       const fallbackResult = getFallbackResult("GROQ_API_KEY is missing.");
 
@@ -274,6 +338,7 @@ export async function POST(req: Request) {
       return NextResponse.json(fallbackResult, { status: 200 });
     }
 
+    // 8. Request AI evaluation
     const groqRequest = axios.post(
       "https://api.groq.com/openai/v1/chat/completions",
       {

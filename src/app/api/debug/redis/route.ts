@@ -11,6 +11,10 @@ type RedisDebugResult = {
 };
 
 export async function GET() {
+  if (process.env.NODE_ENV !== "development") {
+    return new NextResponse(null, { status: 404 });
+  }
+
   const result = await safeRedis<RedisDebugResult>(
     async (redis) => {
       const ping = await redis.ping();

@@ -1,3 +1,4 @@
+
 generator client {
   provider = "prisma-client-js"
 }
@@ -20,6 +21,8 @@ model User {
   codeSubmissions   CodeSubmission[]
   dailyStats        DailyStats[]
   usedQuestions     UsedQuestion[]
+  documentChunks    DocumentChunk[]
+  jdMatchReports    JdMatchReport[]
 }
 
 model InterviewSession {
@@ -72,6 +75,7 @@ model UsedQuestion {
   @@index([userId])
   @@index([userId, interviewType])
   @@index([userId, interviewType, topic, difficulty])
+  @@index([userId, interviewType, topic, difficulty, usedAt(sort: Desc)])
 }
 
 model ResumeAnalysis {
@@ -123,4 +127,51 @@ model DailyStats {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, date])
+}
+
+/// pgvector-backed chunks for semantic / hybrid RAG retrieval.
+/// embedding is written via $executeRaw with a ::vector(768) cast.
+model DocumentChunk {
+  id         String                   @id @default(cuid())
+  userId     String
+  sourceType String                   // "resume" | "jd" | "note"
+  sourceId   String                   // deterministic content/doc identifier
+  chunkIndex Int
+  content    String
+  metadata   Json?
+  embedding  Unsupported("vector(768)")?
+  createdAt  DateTime                 @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, sourceType, sourceId])
+  @@index([userId, sourceType])
+}
+
+/// Persisted JD match results for history / personalization.
+model JdMatchReport {
+  id                 String   @id @default(cuid())
+  userId             String
+  targetRole         String
+  matchScore         Float
+  atsScore           Float
+  skillsMatch        Float
+  keywordMatch       Float
+  matchedKeywords    String[]
+  missingKeywords    String[]
+  strengths          String[]
+  gaps               String[]
+  suggestedBullets   String[]
+  interviewQuestions String[]
+  summary            String
+  source             String   // "ai" | "fallback"
+  retrievalMethod    String?
+  embeddingProvider  String?
+  resumeSourceId     String?
+  jdSourceId         String?
+  createdAt          DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
 }

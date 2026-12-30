@@ -1,19 +1,25 @@
+
 import { NextResponse } from "next/server";
 import axios from "axios";
 import { DSA_QUESTIONS } from "@/data/dsaQuestions";
-import { getCurrentDbUser } from "@/lib/user";
+import { getCurrentDbUserId } from "@/lib/user";
 
 import {
   createInterviewSession,
   getUsedQuestions,
 } from "@/lib/interview-history";
-import { rateLimit, tooManyRequestsResponse } from "@/lib/rate-limit";
+
+import {
+  rateLimit,
+  rateLimitUnavailableResponse,
+  tooManyRequestsResponse,
+  configuredRateLimit,
+} from "@/lib/rate-limit";
+
+import { readJsonWithLimit } from "@/lib/request-body.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-type InterviewType = "DSA" | "HR" | "DBMS" | "OOPS" | string;
-type Difficulty = "Easy" | "Medium" | "Hard" | string;
 
 const fallbackQuestions: Record<string, Record<string, string[]>> = {
   HR: {
@@ -78,7 +84,7 @@ const fallbackQuestions: Record<string, Record<string, string[]>> = {
   },
 };
 
-function normalizeInterviewType(type: InterviewType) {
+function normalizeInterviewType(type: unknown) {
   const value = String(type || "").trim().toUpperCase();
 
   if (value === "DSA") return "DSA";
@@ -89,7 +95,7 @@ function normalizeInterviewType(type: InterviewType) {
   return value || "GENERAL";
 }
 
-function normalizeDifficulty(difficulty: Difficulty) {
+function normalizeDifficulty(difficulty: unknown) {
   const value = String(difficulty || "").trim().toLowerCase();
 
   if (value === "medium") return "Medium";
@@ -111,7 +117,10 @@ function cleanQuestion(text: string) {
     .trim();
 }
 
-function getFallbackQuestion(interviewType: string, difficulty: string): string {
+function getFallbackQuestion(
+  interviewType: string,
+  difficulty: string
+): string {
   const questions =
     fallbackQuestions[interviewType]?.[difficulty] ||
     fallbackQuestions[interviewType]?.Easy ||
@@ -242,65 +251,143 @@ function getErrorMessage(error: unknown) {
 }
 
 export async function POST(req: Request) {
+  const requestStartedAt = performance.now();
+  const timings: Record<string, number> = {};
+
+  const logGenerateTiming = (source: string) => {
+    console.info("[INTERVIEW GENERATE TIMING]", {
+      ...timings,
+      source,
+      totalMs: Number(
+        (performance.now() - requestStartedAt).toFixed(2)
+      ),
+    });
+  };
+
   try {
-    const body = await req.json();
+    // 1. Request body parsing
+    const bodyStartedAt = performance.now();
+
+    const parsedBody = await readJsonWithLimit<Record<string, unknown>>(
+      req,
+      8 * 1024
+    );
+
+    timings.bodyMs = Number(
+      (performance.now() - bodyStartedAt).toFixed(2)
+    );
+
+    if (!parsedBody.success) {
+      logGenerateTiming("invalid_request");
+
+      return NextResponse.json(
+        { error: parsedBody.error },
+        { status: parsedBody.status }
+      );
+    }
+
+    const body = parsedBody.data;
 
     const interviewType = normalizeInterviewType(body.interviewType);
     const topic = String(body.topic || "General").trim();
     const difficulty = normalizeDifficulty(body.difficulty);
 
     if (!interviewType || typeof interviewType !== "string") {
+      logGenerateTiming("invalid_interview_type");
+
       return NextResponse.json(
         { error: "Interview type is required." },
         { status: 400 }
       );
     }
 
-    const dbUser = await getCurrentDbUser();
+    // 2. Authentication + database user lookup
+    const authStartedAt = performance.now();
+
+    const dbUser = await getCurrentDbUserId();
+
+    timings.authDbMs = Number(
+      (performance.now() - authStartedAt).toFixed(2)
+    );
 
     if (!dbUser) {
+      logGenerateTiming("unauthorized");
+
       return NextResponse.json(
         { error: "Unauthorized. Please login first." },
         { status: 401 }
       );
     }
 
+    // 3. Redis rate limiting
+    const redisStartedAt = performance.now();
+
     const limitResult = await rateLimit({
       key: `${dbUser.id}:interview-generate`,
       prefix: "ai-api",
-      limit: 10,
+      limit: configuredRateLimit(
+        "RATE_LIMIT_INTERVIEW_GENERATE_PER_MINUTE",
+        10
+      ),
       windowSeconds: 60,
     });
 
+    timings.redisMs = Number(
+      (performance.now() - redisStartedAt).toFixed(2)
+    );
+
+    if (limitResult.status === "unavailable") {
+      logGenerateTiming("rate_limit_unavailable");
+      return rateLimitUnavailableResponse(limitResult);
+    }
+
     if (!limitResult.success) {
+      logGenerateTiming("rate_limited");
       return tooManyRequestsResponse(limitResult);
     }
 
     const selectedTopic = interviewType === "DSA" ? topic || "Array" : topic;
     const selectedDifficulty = difficulty || "Easy";
 
-    const usedQuestions: string[] = await getUsedQuestions({
-      userId: dbUser.id,
-      interviewType,
-      topic: selectedTopic,
-      difficulty: selectedDifficulty,
-    });
+    // 4. Database operations in parallel
+    const databaseStartedAt = performance.now();
 
-    const session = await createInterviewSession({
-      userId: dbUser.id,
-      interviewType,
-      topic: selectedTopic,
-      difficulty: selectedDifficulty,
-    });
+    const [usedQuestions, session] = await Promise.all([
+      getUsedQuestions({
+        userId: dbUser.id,
+        interviewType,
+        topic: selectedTopic,
+        difficulty: selectedDifficulty,
+      }),
+      createInterviewSession({
+        userId: dbUser.id,
+        interviewType,
+        topic: selectedTopic,
+        difficulty: selectedDifficulty,
+      }),
+    ]);
 
+    timings.databaseMs = Number(
+      (performance.now() - databaseStartedAt).toFixed(2)
+    );
+
+    // 5. DSA question generation (local question bank)
     if (interviewType === "DSA") {
+      const generationStartedAt = performance.now();
+
       const selectedQuestion = getNonRepeatedDsaQuestion({
         topic: selectedTopic,
         difficulty: selectedDifficulty,
         usedQuestions,
       });
 
+      timings.generationMs = Number(
+        (performance.now() - generationStartedAt).toFixed(2)
+      );
+
       if (!selectedQuestion) {
+        logGenerateTiming("dsa_question_not_found");
+
         return NextResponse.json(
           {
             error: `No DSA question found for ${selectedTopic} - ${selectedDifficulty}.`,
@@ -308,6 +395,8 @@ export async function POST(req: Request) {
           { status: 404 }
         );
       }
+
+      logGenerateTiming("question_bank");
 
       return NextResponse.json({
         sessionId: session.id,
@@ -319,11 +408,14 @@ export async function POST(req: Request) {
       });
     }
 
+    // 6. Fallback when Groq API key is unavailable
     if (!process.env.GROQ_API_KEY) {
       const fallbackQuestion = getFallbackQuestion(
         interviewType,
         selectedDifficulty
       );
+
+      logGenerateTiming("fallback_no_api_key");
 
       return NextResponse.json({
         sessionId: session.id,
@@ -334,6 +426,9 @@ export async function POST(req: Request) {
         difficulty: selectedDifficulty,
       });
     }
+
+    // 7. Groq AI generation
+    const groqStartedAt = performance.now();
 
     const response = await axios.post(
       "https://api.groq.com/openai/v1/chat/completions",
@@ -357,12 +452,13 @@ Generate one ${selectedDifficulty} level ${interviewType} interview question.
 Topic: ${selectedTopic || "General"}
 
 Previously asked questions:
-${usedQuestions.length > 0
-                ? usedQuestions
-                  .map((q: string, index: number) => `${index + 1}. ${q}`)
-                  .join("\n")
-                : "No previous questions."
-              }
+${
+  usedQuestions.length > 0
+    ? usedQuestions
+        .map((q: string, index: number) => `${index + 1}. ${q}`)
+        .join("\n")
+    : "No previous questions."
+}
 
 Remember:
 - Return only the question.
@@ -383,6 +479,17 @@ Remember:
       }
     );
 
+    timings.groqMs = Number(
+      (performance.now() - groqStartedAt).toFixed(2)
+    );
+    console.info("[GROQ RESPONSE DEBUG]", {
+  model: response.data.model,
+  finishReason: response.data.choices?.[0]?.finish_reason,
+  contentType: typeof response.data.choices?.[0]?.message?.content,
+  contentLength:
+    response.data.choices?.[0]?.message?.content?.length ?? 0,
+  usage: response.data.usage,
+});
     const aiQuestion = cleanQuestion(
       response.data.choices?.[0]?.message?.content
     );
@@ -392,6 +499,8 @@ Remember:
         interviewType,
         selectedDifficulty
       );
+
+      logGenerateTiming("fallback_empty_ai_response");
 
       return NextResponse.json({
         sessionId: session.id,
@@ -403,6 +512,8 @@ Remember:
       });
     }
 
+    logGenerateTiming("ai");
+
     return NextResponse.json({
       sessionId: session.id,
       question: aiQuestion,
@@ -413,7 +524,10 @@ Remember:
     });
   } catch (error: unknown) {
     const errorMessage = getErrorMessage(error);
+
     console.error("INTERVIEW GENERATE ERROR:", errorMessage);
+
+    logGenerateTiming("error");
 
     const setupMessage = !process.env.DATABASE_URL
       ? "Database is not configured. Set DATABASE_URL in .env.local, then restart the dev server."

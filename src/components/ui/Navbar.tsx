@@ -19,6 +19,7 @@ export default function Navbar() {
   { label: "History", path: "/interview/history" },
   { label: "Dashboard", path: "/interview/dashboard" },
   { label: "Resume", path: "/resume" },
+  { label: "JD History", path: "/history" },
   { label: "Roadmap", path: "/roadmap" },
   { label: "Mentor", path: "/mentor" },
   { label: "Cover Letter", path: "/cover-letter" },

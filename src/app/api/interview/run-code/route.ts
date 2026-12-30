@@ -5,6 +5,14 @@ import os from "os";
 import { exec } from "child_process";
 import { promisify } from "util";
 import crypto from "crypto";
+import { auth } from "@clerk/nextjs/server";
+import {
+  rateLimit,
+  rateLimitUnavailableResponse,
+  tooManyRequestsResponse,
+  configuredRateLimit,
+} from "@/lib/rate-limit";
+import { readJsonWithLimit } from "@/lib/request-body.mjs";
 
 export const runtime = "nodejs";
 
@@ -48,7 +56,16 @@ export async function POST(req: Request) {
   let tempDir = "";
 
   try {
-    const body = await req.json();
+    const { userId } = await auth();
+    if (!userId) {
+      return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    }
+
+    const parsedBody = await readJsonWithLimit<Record<string, unknown>>(req, 64 * 1024);
+    if (!parsedBody.success) {
+      return NextResponse.json({ error: parsedBody.error }, { status: parsedBody.status });
+    }
+    const body = parsedBody.data;
     const { code, runnerCode } = body;
 
     if (!code || typeof code !== "string") {
@@ -65,6 +82,33 @@ export async function POST(req: Request) {
         },
         { status: 400 }
       );
+    }
+
+    const maxSourceLength = 24_000;
+    if (code.length > maxSourceLength || runnerCode.length > maxSourceLength) {
+      return NextResponse.json(
+        { error: "Code and runner code must each be 24 KB or smaller." },
+        { status: 413 }
+      );
+    }
+
+    const limitResult = await rateLimit({
+      key: `${userId}:run-code`,
+      prefix: "compute-api",
+      limit: configuredRateLimit("RATE_LIMIT_RUN_CODE_PER_MINUTE", 5),
+      windowSeconds: 60,
+    });
+    if (limitResult.status === "unavailable") {
+      return rateLimitUnavailableResponse(limitResult, {
+        output: "Code execution is temporarily unavailable.",
+        type: "service_unavailable",
+      });
+    }
+    if (!limitResult.success) {
+      return tooManyRequestsResponse(limitResult, {
+        output: "Too many code executions. Please try again shortly.",
+        type: "rate_limited",
+      });
     }
 
     const cleanUserCode = cleanCode(code);
