@@ -81,8 +81,9 @@ const barColor = (score: number) =>
 function TrendChart({ points }: { points: TrendPoint[] }) {
   if (!points.length) {
     return (
-      <div className="text-center text-gray-400 py-8 text-sm">
-        Run a JD match to start tracking your score trend.
+      <div className="rounded-xl border border-dashed border-gray-800 bg-gray-950/40 px-6 py-10 text-center">
+        <p className="text-sm font-medium text-gray-300">No trend data yet</p>
+        <p className="mt-1 text-sm text-gray-500">Run a JD match to start tracking your score over time.</p>
       </div>
     );
   }
@@ -181,144 +182,205 @@ export default function HistoryPage() {
     } finally {
       setGenerating(false);
     }
-  }, [role, difficulty]);
-
-  if (loading) {
-    return <div className="min-h-screen bg-gray-950 text-white p-6">Loading JD match history...</div>;
+  }, [role, difficulty]);  if (loading) {
+    return (
+      <main className="min-h-screen px-4 py-8 sm:px-6 md:px-8 md:py-10">
+        <div className="mx-auto max-w-6xl">
+          <div className="rounded-2xl border border-gray-800 bg-gray-900/70 p-8">
+            <div className="h-6 w-48 animate-pulse rounded bg-gray-800" />
+            <div className="mt-3 h-4 w-80 max-w-full animate-pulse rounded bg-gray-800" />
+            <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-5">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <div key={i} className="h-24 animate-pulse rounded-xl bg-gray-800/70" />
+              ))}
+            </div>
+          </div>
+        </div>
+      </main>
+    );
   }
 
   return (
-    <div className="min-h-screen bg-gray-950 text-white px-4 py-10">
-      <div className="max-w-6xl mx-auto space-y-8">
-        <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+    <main className="min-h-screen px-4 py-8 sm:px-6 md:px-8 md:py-10">
+      <div className="mx-auto max-w-6xl space-y-6">
+        <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
           <div>
-            <h1 className="text-3xl md:text-4xl font-bold">JD Match History & Personalized Prep</h1>
-            <p className="text-gray-400 mt-2">
-              Track score trends from your saved pgvector RAG reports and generate interview questions grounded in your own resume/JD gaps.
+            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-xs font-medium text-blue-300">
+              Saved reports and personalized prep
+            </div>
+            <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
+              JD Matches
+            </h1>
+            <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-400 sm:text-base">
+              Review your past resume-JD match reports, track score trends, and generate interview questions grounded in your gaps.
             </p>
           </div>
           <a
             href="/resume"
-            className="bg-blue-600 hover:bg-blue-700 px-5 py-3 rounded-xl font-semibold text-center"
+            className="inline-flex items-center justify-center rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-500"
           >
-            New JD Match
+            New JD match
           </a>
         </div>
 
         {/* KPI cards */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
           {[
-            { label: "Reports", value: String(stats?.totalReports ?? 0), color: "text-white" },
-            { label: "Best Match", value: `${stats?.bestScore ?? 0}%`, color: scoreColor(stats?.bestScore ?? 0) },
-            { label: "Latest Match", value: `${stats?.latestScore ?? 0}%`, color: scoreColor(stats?.latestScore ?? 0) },
-            { label: "Average", value: `${stats?.averageScore ?? 0}%`, color: scoreColor(stats?.averageScore ?? 0) },
-            { label: "Vector Chunks", value: String(stats?.chunksStored ?? 0), color: "text-purple-400" },
+            { label: "Reports", value: String(stats?.totalReports ?? 0), color: "text-white", hint: "Saved matches" },
+            { label: "Best score", value: `${stats?.bestScore ?? 0}%`, color: scoreColor(stats?.bestScore ?? 0), hint: "Highest match" },
+            { label: "Latest score", value: `${stats?.latestScore ?? 0}%`, color: scoreColor(stats?.latestScore ?? 0), hint: "Most recent" },
+            { label: "Average", value: `${stats?.averageScore ?? 0}%`, color: scoreColor(stats?.averageScore ?? 0), hint: "Across reports" },
+            { label: "Stored chunks", value: String(stats?.chunksStored ?? 0), color: "text-purple-300", hint: "Resume + JD" },
           ].map((card) => (
-            <div key={card.label} className="bg-gray-900 border border-gray-800 rounded-xl p-4 text-center">
-              <p className="text-xs text-gray-500">{card.label}</p>
-              <p className={`text-2xl font-bold mt-1 ${card.color}`}>{card.value}</p>
+            <div key={card.label} className="rounded-2xl border border-gray-800 bg-gray-900/80 p-4 shadow-xl shadow-black/10">
+              <p className="text-xs font-medium text-gray-500">{card.label}</p>
+              <p className={`mt-2 text-2xl font-bold ${card.color}`}>{card.value}</p>
+              <p className="mt-1 text-[11px] text-gray-500">{card.hint}</p>
             </div>
           ))}
         </div>
 
-        {/* Retrieval metadata strip */}
-        {(stats?.retrievalMethod || stats?.embeddingProvider) && (
-          <div className="flex flex-wrap gap-2 text-xs">
-            <span className="px-3 py-1 rounded-full bg-blue-600/20 border border-blue-500 text-blue-300">
-              Retrieval: {stats.retrievalMethod}
-            </span>
-            <span className="px-3 py-1 rounded-full bg-purple-600/20 border border-purple-500 text-purple-300">
-              Embeddings: {stats.embeddingProvider || "unknown"}
-            </span>
-            <span className="px-3 py-1 rounded-full bg-gray-800 border border-gray-700 text-gray-300">
-              Resume chunks: {stats?.chunkStats?.resume ?? 0} · JD chunks: {stats?.chunkStats?.jd ?? 0}
-            </span>
-          </div>
-        )}
+        {/* Retrieval metadata */}
+        <div className="flex flex-wrap gap-2 text-xs">
+          <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1.5 text-blue-300">
+            Retrieval: {stats?.retrievalMethod || "No reports yet"}
+          </span>
+          <span className="rounded-full border border-purple-500/30 bg-purple-500/10 px-3 py-1.5 text-purple-300">
+            Embeddings: {stats?.embeddingProvider || "n/a"}
+          </span>
+          <span className="rounded-full border border-gray-700 bg-gray-900 px-3 py-1.5 text-gray-300">
+            Resume chunks: {stats?.chunkStats?.resume ?? 0} | JD chunks: {stats?.chunkStats?.jd ?? 0}
+          </span>
+        </div>
 
-        {/* Score trend */}
-        <div className="bg-gray-900 border border-gray-800 rounded-2xl p-6">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-lg font-bold">JD Match Score Trend</h2>
+        {/* Trend */}
+        <section className="rounded-2xl border border-gray-800 bg-gray-900/80 p-5 sm:p-6 shadow-xl shadow-black/20">
+          <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-lg font-semibold text-white">Match score trend</h2>
+              <p className="text-sm text-gray-400">How your JD match score changed over time.</p>
+            </div>
             {stats && stats.totalReports > 1 && (
-              <span className={`text-sm font-semibold ${stats.delta >= 0 ? "text-green-400" : "text-red-400"}`}>
+              <span className={`inline-flex w-fit rounded-full px-3 py-1 text-sm font-semibold ${stats.delta >= 0 ? "bg-green-500/10 text-green-400" : "bg-red-500/10 text-red-400"}`}>
                 {stats.delta >= 0 ? "+" : ""}{stats.delta} vs previous
               </span>
             )}
           </div>
           <TrendChart points={trend} />
-        </div>
+        </section>
 
         {/* Personalized interview questions */}
-        <div className="bg-gray-900 border border-gray-800 rounded-2xl p-6">
-          <h2 className="text-lg font-bold mb-1">Personalized Interview Questions (RAG-Grounded)</h2>
-          <p className="text-sm text-gray-400 mb-4">
-            Uses your saved JD report gaps + pgvector resume/JD chunks via hybrid retrieval, then generates role-specific questions with Groq (or deterministic fallback).
-          </p>
-
-          <div className="flex flex-col md:flex-row gap-3 mb-4">
-            <input
-              value={role}
-              onChange={(e) => setRole(e.target.value)}
-              placeholder="Target role (defaults to latest JD match)"
-              className="flex-1 bg-gray-950 border border-gray-700 rounded-xl px-4 py-3 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-blue-500"
-            />
-            <select
-              value={difficulty}
-              onChange={(e) => setDifficulty(e.target.value)}
-              className="bg-gray-950 border border-gray-700 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-blue-500"
-            >
-              <option value="Easy">Easy</option>
-              <option value="Medium">Medium</option>
-              <option value="Hard">Hard</option>
-            </select>
-            <button
-              onClick={generateQuestions}
-              disabled={generating}
-              className="bg-purple-600 hover:bg-purple-700 disabled:bg-purple-800 px-5 py-3 rounded-xl font-semibold cursor-pointer"
-            >
-              {generating ? "Generating..." : "Generate Questions"}
-            </button>
+        <section className="rounded-2xl border border-gray-800 bg-gray-900/80 p-5 sm:p-6 shadow-xl shadow-black/20">
+          <div className="mb-5">
+            <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-purple-500/30 bg-purple-500/10 px-3 py-1 text-xs font-medium text-purple-300">
+              Personalized prep
+            </div>
+            <h2 className="text-lg font-semibold text-white">Interview questions based on your gaps</h2>
+            <p className="mt-1 text-sm leading-6 text-gray-400">
+              Generates questions using your latest JD match gaps and retrieved resume/JD chunks. If AI is unavailable, you still get deterministic gap-based questions.
+            </p>
           </div>
 
-          {prepError && <p className="text-red-400 text-sm mb-3">{prepError}</p>}
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_180px_auto]">
+            <label className="block">
+              <span className="mb-2 block text-sm font-medium text-gray-300">Target role</span>
+              <input
+                value={role}
+                onChange={(e) => setRole(e.target.value)}
+                placeholder="e.g. Backend Developer"
+                className="w-full rounded-xl border border-gray-700 bg-gray-950/70 px-4 py-3 text-sm text-white placeholder:text-gray-500 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-2 block text-sm font-medium text-gray-300">Difficulty</span>
+              <select
+                value={difficulty}
+                onChange={(e) => setDifficulty(e.target.value)}
+                className="w-full rounded-xl border border-gray-700 bg-gray-950/70 px-4 py-3 text-sm text-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+              >
+                <option value="Easy">Easy</option>
+                <option value="Medium">Medium</option>
+                <option value="Hard">Hard</option>
+              </select>
+            </label>
+            <div className="flex items-end">
+              <button
+                type="button"
+                onClick={generateQuestions}
+                disabled={generating}
+                className="inline-flex w-full items-center justify-center rounded-xl bg-purple-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-purple-500 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+              >
+                {generating ? "Generating..." : "Generate questions"}
+              </button>
+            </div>
+          </div>
 
-          {prep && (
-            <div className="space-y-3">
-              <div className="flex flex-wrap gap-2 text-xs">
-                <span className="px-3 py-1 rounded-full bg-blue-600/20 border border-blue-500 text-blue-300">
-                  Source: {prep.source}
-                </span>
-                <span className="px-3 py-1 rounded-full bg-purple-600/20 border border-purple-500 text-purple-300">
-                  {prep.groundedIn.retrievalMethod}
-                </span>
-                <span className="px-3 py-1 rounded-full bg-gray-800 border border-gray-700 text-gray-300">
-                  {prep.groundedIn.chunksUsed} chunks · embeddings: {prep.groundedIn.embeddingProvider || "n/a"}
-                </span>
-              </div>
-              {prep.warning && <p className="text-yellow-400 text-xs">{prep.warning}</p>}
-              {prep.questions.map((q, i) => (
-                <div key={`${q.question}-${i}`} className="bg-gray-950 border border-gray-800 rounded-xl p-4">
-                  <div className="flex flex-wrap gap-2 mb-2 text-xs">
-                    <span className="px-2 py-0.5 rounded-full bg-purple-600/20 text-purple-300">Q{i + 1}</span>
-                    <span className="px-2 py-0.5 rounded-full bg-blue-600/20 text-blue-300">{q.focus}</span>
-                    <span className="px-2 py-0.5 rounded-full bg-gray-800 text-gray-400">{q.basis}</span>
-                  </div>
-                  <p className="text-sm text-gray-200 leading-6">{q.question}</p>
-                </div>
-              ))}
+          {prepError && (
+            <div className="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+              {prepError}
             </div>
           )}
-        </div>
+
+          {prep && (
+            <div className="mt-5 space-y-4">
+              <div className="flex flex-wrap gap-2 text-xs">
+                <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1.5 text-blue-300">
+                  Source: {prep.source}
+                </span>
+                <span className="rounded-full border border-purple-500/30 bg-purple-500/10 px-3 py-1.5 text-purple-300">
+                  {prep.groundedIn.retrievalMethod}
+                </span>
+                <span className="rounded-full border border-gray-700 bg-gray-950 px-3 py-1.5 text-gray-300">
+                  {prep.groundedIn.chunksUsed} chunks used
+                </span>
+                <span className="rounded-full border border-gray-700 bg-gray-950 px-3 py-1.5 text-gray-300">
+                  Embeddings: {prep.groundedIn.embeddingProvider || "n/a"}
+                </span>
+              </div>
+              {prep.warning && (
+                <p className="rounded-xl border border-yellow-500/20 bg-yellow-500/5 px-4 py-3 text-xs text-yellow-300">
+                  {prep.warning}
+                </p>
+              )}
+              <div className="grid grid-cols-1 gap-3">
+                {prep.questions.map((q, i) => (
+                  <div key={`${q.question}-${i}`} className="rounded-xl border border-gray-800 bg-gray-950/60 p-4">
+                    <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+                      <span className="rounded-md bg-purple-500/15 px-2 py-1 font-medium text-purple-300">Q{i + 1}</span>
+                      <span className="rounded-md bg-blue-500/10 px-2 py-1 text-blue-300">{q.focus}</span>
+                      <span className="rounded-md bg-gray-800 px-2 py-1 text-gray-400">{q.basis}</span>
+                    </div>
+                    <p className="text-sm leading-6 text-gray-200">{q.question}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
 
         {/* Report timeline */}
-        <div>
-          <h2 className="text-xl font-bold mb-4">Saved JD Match Reports ({reports.length})</h2>
+        <section className="space-y-4">
+          <div className="flex items-end justify-between gap-4">
+            <div>
+              <h2 className="text-xl font-semibold text-white">Saved match reports</h2>
+              <p className="mt-1 text-sm text-gray-400">{reports.length} report{reports.length === 1 ? "" : "s"} saved from Resume-JD matching.</p>
+            </div>
+          </div>
+
           {reports.length === 0 ? (
-            <div className="bg-gray-900 border border-gray-800 rounded-2xl p-8 text-center">
-              <p className="text-gray-400 mb-4">No JD match reports yet. Run a match on /resume to populate history.</p>
-              <a href="/resume" className="inline-block bg-blue-600 hover:bg-blue-700 px-5 py-3 rounded-xl font-semibold">
-                Go to Resume Matcher
+            <div className="rounded-2xl border border-gray-800 bg-gray-900/80 p-8 text-center">
+              <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-gray-800 text-gray-400">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <path d="M14 2v6h6M16 13H8M16 17H8" />
+                </svg>
+              </div>
+              <h3 className="text-lg font-semibold text-white">No JD match reports yet</h3>
+              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-gray-400">
+                Run a resume-JD match first. Your results will appear here with trends and personalized question generation.
+              </p>
+              <a href="/resume" className="mt-5 inline-flex rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-500">
+                Go to Resume Analyzer
               </a>
             </div>
           ) : (
@@ -326,45 +388,45 @@ export default function HistoryPage() {
               {reports.map((report) => {
                 const isExpanded = expandedId === report.id;
                 return (
-                  <div key={report.id} className="bg-gray-900 border border-gray-800 rounded-2xl p-5">
-                    <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-                      <div>
-                        <div className="flex flex-wrap gap-2 mb-3 text-xs">
-                          <span className="px-3 py-1 rounded-full bg-blue-600/20 border border-blue-500 text-blue-300">
+                  <article key={report.id} className="rounded-2xl border border-gray-800 bg-gray-900/80 p-5 shadow-xl shadow-black/10">
+                    <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                      <div className="min-w-0">
+                        <div className="mb-3 flex flex-wrap gap-2 text-xs">
+                          <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-blue-300">
                             {report.targetRole}
                           </span>
-                          <span className="px-3 py-1 rounded-full bg-gray-800 border border-gray-700 text-gray-300">
-                            {report.source === "ai" ? "AI" : "Fallback"}
+                          <span className="rounded-full border border-gray-700 bg-gray-800 px-3 py-1 text-gray-300">
+                            {report.source === "ai" ? "AI result" : "Fallback result"}
                           </span>
-                          <span className="px-3 py-1 rounded-full bg-purple-600/20 border border-purple-500 text-purple-300">
+                          <span className="rounded-full border border-purple-500/30 bg-purple-500/10 px-3 py-1 text-purple-300">
                             {report.retrievalMethod || "lexical"}
                           </span>
                           {report.embeddingProvider && (
-                            <span className="px-3 py-1 rounded-full bg-green-600/20 border border-green-500 text-green-300">
-                              embeddings: {report.embeddingProvider}
+                            <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-emerald-300">
+                              {report.embeddingProvider}
                             </span>
                           )}
                         </div>
-                        <p className="text-sm text-gray-400">{formatDate(report.createdAt)}</p>
-                        <p className="text-sm text-gray-300 mt-2 max-w-2xl">{report.summary}</p>
+                        <p className="text-xs text-gray-500">{formatDate(report.createdAt)}</p>
+                        <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-300">{report.summary}</p>
                       </div>
 
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:min-w-[360px]">
                         {[
                           { label: "Match", value: report.matchScore },
                           { label: "ATS", value: report.atsScore },
                           { label: "Skills", value: report.skillsMatch },
                           { label: "Keywords", value: report.keywordMatch },
                         ].map((m) => (
-                          <div key={m.label} className="bg-gray-950 border border-gray-800 rounded-xl px-4 py-3 text-center">
-                            <p className="text-xs text-gray-500">{m.label}</p>
-                            <p className={`text-xl font-bold ${scoreColor(m.value)}`}>{Math.round(m.value)}%</p>
+                          <div key={m.label} className="rounded-xl border border-gray-800 bg-gray-950/60 px-3 py-3 text-center">
+                            <p className="text-[11px] text-gray-500">{m.label}</p>
+                            <p className={`mt-1 text-xl font-bold ${scoreColor(m.value)}`}>{Math.round(m.value)}%</p>
                           </div>
                         ))}
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-5">
+                    <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-4">
                       {[
                         { label: "Match", value: report.matchScore },
                         { label: "ATS", value: report.atsScore },
@@ -372,74 +434,83 @@ export default function HistoryPage() {
                         { label: "Keywords", value: report.keywordMatch },
                       ].map((m) => (
                         <div key={m.label}>
-                          <div className="flex justify-between text-xs text-gray-400 mb-1">
+                          <div className="mb-1 flex justify-between text-xs text-gray-400">
                             <span>{m.label}</span><span>{Math.round(m.value)}%</span>
                           </div>
-                          <div className="h-2 bg-gray-800 rounded-full overflow-hidden">
-                            <div className={`h-full ${barColor(m.value)}`} style={{ width: `${Math.min(100, m.value)}%` }} />
+                          <div className="h-2 overflow-hidden rounded-full bg-gray-800">
+                            <div className={`h-full rounded-full ${barColor(m.value)}`} style={{ width: `${Math.min(100, m.value)}%` }} />
                           </div>
                         </div>
                       ))}
                     </div>
 
                     <button
+                      type="button"
                       onClick={() => setExpandedId(isExpanded ? null : report.id)}
-                      className="mt-5 bg-blue-600 hover:bg-blue-700 px-5 py-2.5 rounded-xl font-semibold cursor-pointer"
+                      className="mt-5 inline-flex items-center rounded-xl border border-gray-700 bg-gray-800 px-4 py-2.5 text-sm font-medium text-gray-100 transition hover:bg-gray-700 cursor-pointer"
                     >
-                      {isExpanded ? "Hide Details" : "View Details"}
+                      {isExpanded ? "Hide details" : "View details"}
                     </button>
 
                     {isExpanded && (
-                      <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div className="bg-gray-950 border border-gray-800 rounded-xl p-4">
-                          <h3 className="text-green-400 font-bold mb-2 text-sm">Matched Keywords</h3>
+                      <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+                        <div className="rounded-xl border border-gray-800 bg-gray-950/50 p-4">
+                          <h3 className="mb-2 text-sm font-semibold text-green-400">Matched keywords</h3>
                           <div className="flex flex-wrap gap-2">
-                            {(report.matchedKeywords || []).map((k) => (
-                              <span key={k} className="px-2 py-0.5 rounded-full bg-green-600/20 text-green-300 text-xs">{k}</span>
-                            ))}
+                            {(report.matchedKeywords || []).length > 0 ? report.matchedKeywords.map((k) => (
+                              <span key={k} className="rounded-full bg-green-500/10 px-2.5 py-1 text-xs text-green-300">{k}</span>
+                            )) : <p className="text-sm text-gray-500">No matched keywords saved.</p>}
                           </div>
                         </div>
-                        <div className="bg-gray-950 border border-gray-800 rounded-xl p-4">
-                          <h3 className="text-red-400 font-bold mb-2 text-sm">Missing Keywords</h3>
+                        <div className="rounded-xl border border-gray-800 bg-gray-950/50 p-4">
+                          <h3 className="mb-2 text-sm font-semibold text-red-400">Missing keywords</h3>
                           <div className="flex flex-wrap gap-2">
-                            {(report.missingKeywords || []).map((k) => (
-                              <span key={k} className="px-2 py-0.5 rounded-full bg-red-600/20 text-red-300 text-xs">{k}</span>
-                            ))}
+                            {(report.missingKeywords || []).length > 0 ? report.missingKeywords.map((k) => (
+                              <span key={k} className="rounded-full bg-red-500/10 px-2.5 py-1 text-xs text-red-300">{k}</span>
+                            )) : <p className="text-sm text-gray-500">No missing keywords saved.</p>}
                           </div>
                         </div>
-                        <div className="bg-gray-950 border border-gray-800 rounded-xl p-4">
-                          <h3 className="text-blue-400 font-bold mb-2 text-sm">Strengths</h3>
-                          <ul className="list-disc list-inside text-gray-300 text-sm space-y-1">
-                            {(report.strengths || []).map((s) => <li key={s}>{s}</li>)}
+                        <div className="rounded-xl border border-gray-800 bg-gray-950/50 p-4">
+                          <h3 className="mb-2 text-sm font-semibold text-blue-400">Strengths</h3>
+                          <ul className="space-y-1.5 text-sm text-gray-300">
+                            {(report.strengths || []).length > 0 ? report.strengths.map((s) => (
+                              <li key={s} className="flex gap-2"><span className="text-blue-400">-</span><span>{s}</span></li>
+                            )) : <li className="text-gray-500">No strengths saved.</li>}
                           </ul>
                         </div>
-                        <div className="bg-gray-950 border border-gray-800 rounded-xl p-4">
-                          <h3 className="text-yellow-400 font-bold mb-2 text-sm">Gaps</h3>
-                          <ul className="list-disc list-inside text-gray-300 text-sm space-y-1">
-                            {(report.gaps || []).map((g) => <li key={g}>{g}</li>)}
+                        <div className="rounded-xl border border-gray-800 bg-gray-950/50 p-4">
+                          <h3 className="mb-2 text-sm font-semibold text-yellow-400">Gaps</h3>
+                          <ul className="space-y-1.5 text-sm text-gray-300">
+                            {(report.gaps || []).length > 0 ? report.gaps.map((g) => (
+                              <li key={g} className="flex gap-2"><span className="text-yellow-400">-</span><span>{g}</span></li>
+                            )) : <li className="text-gray-500">No gaps saved.</li>}
                           </ul>
                         </div>
-                        <div className="bg-gray-950 border border-gray-800 rounded-xl p-4">
-                          <h3 className="text-purple-400 font-bold mb-2 text-sm">Suggested Resume Bullets</h3>
-                          <ul className="list-disc list-inside text-gray-300 text-sm space-y-1">
-                            {(report.suggestedBullets || []).map((b) => <li key={b}>{b}</li>)}
+                        <div className="rounded-xl border border-gray-800 bg-gray-950/50 p-4">
+                          <h3 className="mb-2 text-sm font-semibold text-purple-400">Suggested resume bullets</h3>
+                          <ul className="space-y-1.5 text-sm text-gray-300">
+                            {(report.suggestedBullets || []).length > 0 ? report.suggestedBullets.map((b) => (
+                              <li key={b} className="flex gap-2"><span className="text-purple-400">-</span><span>{b}</span></li>
+                            )) : <li className="text-gray-500">No bullets saved.</li>}
                           </ul>
                         </div>
-                        <div className="bg-gray-950 border border-gray-800 rounded-xl p-4">
-                          <h3 className="text-cyan-400 font-bold mb-2 text-sm">Saved Interview Questions</h3>
-                          <ul className="list-decimal list-inside text-gray-300 text-sm space-y-1">
-                            {(report.interviewQuestions || []).map((q) => <li key={q}>{q}</li>)}
+                        <div className="rounded-xl border border-gray-800 bg-gray-950/50 p-4">
+                          <h3 className="mb-2 text-sm font-semibold text-cyan-400">Saved interview questions</h3>
+                          <ul className="space-y-1.5 text-sm text-gray-300">
+                            {(report.interviewQuestions || []).length > 0 ? report.interviewQuestions.map((q) => (
+                              <li key={q} className="flex gap-2"><span className="text-cyan-400">-</span><span>{q}</span></li>
+                            )) : <li className="text-gray-500">No questions saved.</li>}
                           </ul>
                         </div>
                       </div>
                     )}
-                  </div>
+                  </article>
                 );
               })}
             </div>
           )}
-        </div>
+        </section>
       </div>
-    </div>
+    </main>
   );
 }

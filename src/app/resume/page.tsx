@@ -413,296 +413,278 @@ ${Array.isArray(result.recommended_roadmap) &&
   };
 
   return (
-    <div className="min-h-screen bg-gray-950 text-white px-6 py-8">
-      {/* Header */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between mb-6">
-        <div>
-          <h1 className="text-3xl font-bold">Resume Analyzer</h1>
-          <p className="text-gray-400 mt-1">
-            Upload your resume and get AI-powered analysis, ATS feedback, and
-            improvement suggestions.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap gap-3">
-          <a
-            href="/resume/history"
-            className="bg-gray-800 hover:bg-gray-700 border border-gray-700 px-4 py-2 rounded-lg text-sm font-semibold transition"
-          >
-            View Resume History
-          </a>
-
-          <button
-            onClick={clearAll}
-            className="border border-gray-700 hover:border-red-500 text-gray-300 hover:text-red-400 px-4 py-2 rounded-lg text-sm font-semibold transition"
-          >
-            Clear All
-          </button>
-        </div>
-      </div>
-
-
-
-      {/* Top Section */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-        {/* Upload Box */}
-        <div className="bg-gray-900 border border-gray-800 rounded-xl p-5">
-          <h2 className="font-semibold mb-4">
-            1. Upload Resume (.pdf or .txt)
-          </h2>
-
-          <label className="border-2 border-dashed border-gray-700 hover:border-blue-500 rounded-xl h-44 flex flex-col items-center justify-center cursor-pointer transition">
-            <div className="text-4xl mb-3">📤</div>
-            <p className="text-gray-300 mb-2">Choose your resume file</p>
-
-            <span className="bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-lg text-sm">
-              Choose File
-            </span>
-
-            <input
-              type="file"
-              accept=".pdf,.txt"
-              onChange={handleFileUpload}
-              className="hidden"
-            />
-          </label>
-
-          {fileName && (
-            <div className="mt-4 bg-gray-800 border border-gray-700 rounded-lg p-3 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-sm font-medium truncate">{fileName}</p>
-                <p className="text-xs text-gray-400">{fileSize}</p>
-              </div>
-
-              <span className="text-green-400 shrink-0">✅</span>
+    <main className="min-h-screen px-4 py-8 sm:px-6 md:px-8 md:py-10">
+      <div className="mx-auto max-w-7xl space-y-6">
+        {/* Header */}
+        <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+          <div>
+            <div className="inline-flex items-center gap-2 rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-xs font-medium text-blue-300 mb-4">
+              AI-powered resume feedback
             </div>
-          )}
+            <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
+              Resume Analyzer
+            </h1>
+            <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-400 sm:text-base">
+              Upload your resume, paste a job description, and get ATS-style analysis plus a grounded JD match.
+            </p>
+          </div>
 
-          {fileLoading && (
-            <p className="text-blue-400 mt-3 text-sm">Reading file...</p>
-          )}
-
-          <p className="text-xs text-gray-500 mt-4">
-            PDF (.pdf) or Text (.txt) files only
-          </p>
-        </div>
-
-        {/* Extracted Text */}
-        <div className="bg-gray-900 border border-gray-800 rounded-xl p-5">
-          <div className="flex items-center justify-between gap-3 mb-4">
-            <h2 className="font-semibold">2. Extracted Resume Text</h2>
-
-            <button
-              onClick={copyResumeText}
-              disabled={!resumeText.trim()}
-              className="bg-gray-800 hover:bg-gray-700 disabled:opacity-50 px-3 py-1.5 rounded-lg text-sm transition"
+          <div className="flex flex-wrap gap-3">
+            <a
+              href="/resume/history"
+              className="inline-flex items-center justify-center rounded-xl border border-gray-700 bg-gray-900 px-4 py-2.5 text-sm font-semibold text-gray-200 transition hover:bg-gray-800"
             >
-              Copy Text
+              Resume history
+            </a>
+            <button
+              type="button"
+              onClick={clearAll}
+              className="inline-flex items-center justify-center rounded-xl border border-gray-700 px-4 py-2.5 text-sm font-semibold text-gray-300 transition hover:border-red-500/60 hover:text-red-300 cursor-pointer"
+            >
+              Clear all
             </button>
           </div>
-
-          <textarea
-            value={resumeText}
-            onChange={(e) => setResumeText(e.target.value)}
-            placeholder="Paste your resume here or upload a file..."
-            className="w-full h-64 p-4 bg-black border border-gray-700 rounded-lg text-sm text-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
-          />
         </div>
 
-        {/* Target Role + JD */}
-        <div className="bg-gray-900 border border-gray-800 rounded-xl p-5">
-          <h2 className="font-semibold mb-4">3. Target Role</h2>
+        {/* Input grid */}
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+          {/* Upload */}
+          <section className="rounded-2xl border border-gray-800 bg-gray-900/80 p-5 shadow-xl shadow-black/20">
+            <div className="mb-4 flex items-center gap-3">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600/15 text-sm font-semibold text-blue-300">1</span>
+              <div>
+                <h2 className="font-semibold text-white">Upload resume</h2>
+                <p className="text-xs text-gray-500">PDF or TXT, max 5 MB</p>
+              </div>
+            </div>
 
-          <select
-            value={targetRole}
-            onChange={(e) => setTargetRole(e.target.value)}
-            className="w-full bg-black border border-gray-700 rounded-lg p-3 text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            {targetRoles.map((role) => (
-              <option key={role} value={role}>
-                {role}
-              </option>
-            ))}
-          </select>
+            <label className="group flex h-44 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-gray-700 bg-gray-950/40 px-4 text-center transition hover:border-blue-500/70 hover:bg-gray-950/70">
+              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-gray-800 text-gray-300 group-hover:text-blue-300">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <path d="M14 2v6h6M12 18v-6M9 15l3-3 3 3" />
+                </svg>
+              </div>
+              <p className="text-sm font-medium text-gray-200">Choose a resume file</p>
+              <p className="mt-1 text-xs text-gray-500">Text is extracted locally in your browser</p>
+              <span className="mt-4 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition group-hover:bg-blue-500">
+                Browse file
+              </span>
+              <input
+                type="file"
+                accept=".pdf,.txt"
+                onChange={handleFileUpload}
+                className="hidden"
+              />
+            </label>
 
-          <h2 className="font-semibold mt-6 mb-4">
-            4. Job Description{" "}
-            <span className="text-gray-500 text-sm">(Optional)</span>
-          </h2>
+            {fileName && (
+              <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-gray-700 bg-gray-800/70 p-3">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-gray-100">{fileName}</p>
+                  <p className="text-xs text-gray-400">{fileSize}{resumeS3Key ? " - saved to storage" : ""}</p>
+                </div>
+                <span className="shrink-0 rounded-full bg-green-500/15 px-2.5 py-1 text-xs font-medium text-green-300">
+                  Ready
+                </span>
+              </div>
+            )}
 
-          <textarea
-            value={jobDescription}
-            onChange={(e) => setJobDescription(e.target.value)}
-            placeholder="Paste the job description here..."
-            maxLength={3000}
-            className="w-full h-36 p-4 bg-black border border-gray-700 rounded-lg text-sm text-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
-          />
+            {(fileLoading || uploadingToS3) && (
+              <div className="mt-4 flex items-center gap-2 text-sm text-blue-300">
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-blue-400/30 border-t-blue-400" />
+                {uploadingToS3 ? "Uploading resume..." : "Reading file..."}
+              </div>
+            )}
+          </section>
 
-          <div className="flex justify-between gap-3 text-xs text-gray-500 mt-2">
-            <span>This helps calculate ATS match more accurately.</span>
-            <span>{jobDescription.length}/3000</span>
+          {/* Extracted text */}
+          <section className="rounded-2xl border border-gray-800 bg-gray-900/80 p-5 shadow-xl shadow-black/20">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600/15 text-sm font-semibold text-blue-300">2</span>
+                <div>
+                  <h2 className="font-semibold text-white">Resume text</h2>
+                  <p className="text-xs text-gray-500">Review or paste manually</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={copyResumeText}
+                disabled={!resumeText.trim()}
+                className="rounded-lg border border-gray-700 bg-gray-800 px-3 py-1.5 text-xs font-medium text-gray-200 transition hover:bg-gray-700 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+              >
+                Copy text
+              </button>
+            </div>
+
+            <textarea
+              value={resumeText}
+              onChange={(e) => setResumeText(e.target.value)}
+              placeholder="Paste your resume here, or upload a PDF/TXT file..."
+              className="h-72 w-full resize-none rounded-xl border border-gray-700 bg-gray-950/70 p-4 text-sm leading-6 text-gray-200 placeholder:text-gray-500 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+            />
+            <div className="mt-2 flex items-center justify-between text-xs text-gray-500">
+              <span>{resumeText.trim() ? "Text ready for analysis" : "No resume text yet"}</span>
+              <span>{resumeText.length.toLocaleString()} chars</span>
+            </div>
+          </section>
+
+          {/* Role + JD */}
+          <section className="rounded-2xl border border-gray-800 bg-gray-900/80 p-5 shadow-xl shadow-black/20">
+            <div className="mb-4 flex items-center gap-3">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600/15 text-sm font-semibold text-blue-300">3</span>
+              <div>
+                <h2 className="font-semibold text-white">Target role & JD</h2>
+                <p className="text-xs text-gray-500">JD improves ATS/JD-match quality</p>
+              </div>
+            </div>
+
+            <label className="mb-2 block text-sm font-medium text-gray-300">Target role</label>
+            <select
+              value={targetRole}
+              onChange={(e) => setTargetRole(e.target.value)}
+              className="w-full rounded-xl border border-gray-700 bg-gray-950/70 p-3 text-sm text-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+            >
+              {targetRoles.map((role) => (
+                <option key={role} value={role}>
+                  {role}
+                </option>
+              ))}
+            </select>
+
+            <div className="mt-5 mb-2 flex items-center justify-between gap-3">
+              <label className="block text-sm font-medium text-gray-300">
+                Job description <span className="font-normal text-gray-500">(optional for analyze, needed for JD match)</span>
+              </label>
+              <span className="text-xs text-gray-500">{jobDescription.length}/3000</span>
+            </div>
+            <textarea
+              value={jobDescription}
+              onChange={(e) => setJobDescription(e.target.value)}
+              placeholder="Paste the job description here..."
+              maxLength={3000}
+              className="h-44 w-full resize-none rounded-xl border border-gray-700 bg-gray-950/70 p-4 text-sm leading-6 text-gray-200 placeholder:text-gray-500 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+            />
+            <p className="mt-2 text-xs text-gray-500">
+              Tip: include responsibilities and required skills for a better match.
+            </p>
+          </section>
+        </div>
+
+        {/* Actions */}
+        <div className="rounded-2xl border border-gray-800 bg-gray-900/60 p-4">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-center">
+            <button
+              type="button"
+              onClick={analyzeResume}
+              disabled={loading || fileLoading || uploadingToS3 || !resumeText.trim()}
+              className="inline-flex w-full items-center justify-center rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50 md:max-w-xs cursor-pointer"
+            >
+              {uploadingToS3 ? "Uploading resume..." : loading ? "Analyzing resume..." : "Analyze resume"}
+            </button>
+
+            <button
+              type="button"
+              onClick={matchResumeWithJd}
+              disabled={matchLoading || fileLoading || uploadingToS3 || !resumeText.trim() || !jobDescription.trim()}
+              className="inline-flex w-full items-center justify-center rounded-xl bg-emerald-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50 md:max-w-xs cursor-pointer"
+              title={!jobDescription.trim() ? "Paste a job description to enable JD matching" : "Match resume against the job description"}
+            >
+              {matchLoading ? "Matching with JD..." : "Match resume with JD"}
+            </button>
           </div>
-        </div>
-      </div>
-
-      {/* Analyze Buttons */}
-      <div className="flex flex-col md:flex-row justify-center gap-3 mt-5">
-        <button
-          onClick={analyzeResume}
-          disabled={loading || fileLoading || uploadingToS3 || !resumeText.trim()}
-          className="w-full md:max-w-sm bg-blue-600 hover:bg-blue-700 disabled:opacity-50 py-3 rounded-lg font-semibold transition"
-        >
-          {uploadingToS3
-            ? "Uploading Resume..."
-            : loading
-              ? "Analyzing Resume..."
-              : "Analyze Resume"}
-        </button>
-
-        <button
-          onClick={matchResumeWithJd}
-          disabled={matchLoading || fileLoading || uploadingToS3 || !resumeText.trim() || !jobDescription.trim()}
-          className="w-full md:max-w-sm bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 py-3 rounded-lg font-semibold transition"
-          title={!jobDescription.trim() ? "Paste a Job Description to enable JD matching" : "Match resume against the job description"}
-        >
-          {matchLoading ? "Matching with JD..." : "Match Resume with JD (RAG)"}
-        </button>
-      </div>
-      {!jobDescription.trim() && (
-        <p className="text-center text-xs text-gray-500 mt-2">
-          JD matching needs a job description. The normal resume analysis can still run without it.
-        </p>
-      )}
-
-      {/* JD Match Results (RAG MVP) */}
+          <p className="mt-3 text-center text-xs text-gray-500">
+            {!jobDescription.trim()
+              ? "JD matching needs a job description. Resume analysis can run without it."
+              : "JD match uses hybrid retrieval (pgvector + lexical + reranker) when available."}
+          </p>
+        </div>      {/* JD Match Results */}
       {matchResult && (
-        <div className="mt-8 bg-gray-900 border border-emerald-800/60 rounded-xl p-5">
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2 mb-4">
+        <section className="rounded-2xl border border-emerald-700/30 bg-gray-900/80 p-5 sm:p-6 shadow-xl shadow-black/20">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between mb-5">
             <div>
-              <h2 className="text-2xl font-bold">JD Match Result (Hybrid RAG)</h2>
-              <p className="text-gray-400 text-sm mt-1">
+              <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
+                JD match (hybrid RAG)
+              </div>
+              <h2 className="text-2xl font-bold text-white">Job description match</h2>
+              <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-400">
                 {matchResult.summary || "Resume matched against the provided job description."}
               </p>
             </div>
-            <div className="text-xs text-gray-400 bg-black/30 border border-gray-800 rounded-lg px-3 py-2">
-              <div>Source: <span className="text-gray-200">{matchResult.source || "ai"}</span></div>
-              <div>Retrieval: <span className="text-gray-200">{matchResult.retrieval?.method || "lexical-chunk-retrieval"}</span></div>
-              <div>
-                Chunks used: <span className="text-gray-200">JD {matchResult.retrieval?.jdChunksUsed ?? 0}/{matchResult.retrieval?.jdChunksTotal ?? 0}, Resume {matchResult.retrieval?.resumeChunksUsed ?? 0}/{matchResult.retrieval?.resumeChunksTotal ?? 0}</span>
-              </div>
-              {matchResult.retrieval?.vectorStore && (
-                <div>Embeddings: <span className="text-gray-200">{matchResult.retrieval.embeddingProvider} · {matchResult.retrieval.vectorChunksStored ?? 0} chunks in pgvector</span></div>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-xl border border-gray-800 bg-gray-950/60 px-4 py-3 text-xs text-gray-400 sm:min-w-[320px]">
+              <div><span className="text-gray-500">Source</span><div className="mt-0.5 font-medium text-gray-200">{matchResult.source || "ai"}</div></div>
+              <div><span className="text-gray-500">Method</span><div className="mt-0.5 font-medium text-gray-200">{matchResult.retrieval?.method || "lexical"}</div></div>
+              <div><span className="text-gray-500">JD chunks</span><div className="mt-0.5 font-medium text-gray-200">{matchResult.retrieval?.jdChunksUsed ?? 0}/{matchResult.retrieval?.jdChunksTotal ?? 0}</div></div>
+              <div><span className="text-gray-500">Resume chunks</span><div className="mt-0.5 font-medium text-gray-200">{matchResult.retrieval?.resumeChunksUsed ?? 0}/{matchResult.retrieval?.resumeChunksTotal ?? 0}</div></div>
+              {matchResult.retrieval?.embeddingProvider && (
+                <div><span className="text-gray-500">Embeddings</span><div className="mt-0.5 font-medium text-gray-200">{matchResult.retrieval.embeddingProvider}</div></div>
+              )}
+              {typeof matchResult.retrieval?.vectorChunksStored === "number" && (
+                <div><span className="text-gray-500">Stored chunks</span><div className="mt-0.5 font-medium text-gray-200">{matchResult.retrieval.vectorChunksStored}</div></div>
               )}
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-            <ScoreCard title="JD Match" value={`${matchResult.match_score ?? 0}%`} subtitle="Overall JD fit" color="text-emerald-400" />
-            <ScoreCard title="ATS Match" value={`${matchResult.ats_score ?? 0}%`} subtitle="JD-based ATS estimate" color="text-yellow-400" />
-            <ScoreCard title="Skills Match" value={`${matchResult.skills_match ?? 0}%`} subtitle="Role/JD skills" color="text-blue-400" />
-            <ScoreCard title="Keyword Match" value={`${matchResult.keyword_match ?? 0}%`} subtitle="JD keyword overlap" color="text-purple-400" />
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+            <ScoreCard title="JD Match" value={`${matchResult.match_score ?? 0}%`} subtitle="Overall fit" color="text-emerald-400" />
+            <ScoreCard title="ATS Match" value={`${matchResult.ats_score ?? 0}%`} subtitle="ATS estimate" color="text-yellow-400" />
+            <ScoreCard title="Skills Match" value={`${matchResult.skills_match ?? 0}%`} subtitle="Relevant skills" color="text-blue-400" />
+            <ScoreCard title="Keyword Match" value={`${matchResult.keyword_match ?? 0}%`} subtitle="Keyword overlap" color="text-purple-400" />
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
-            <FeedbackCard title="Matched Keywords" icon="+" color="text-green-400" items={matchResult.matched_keywords} />
-            <FeedbackCard title="Missing Keywords" icon="!" color="text-yellow-400" items={matchResult.missing_keywords} />
+          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <FeedbackCard title="Matched keywords" icon="+" color="text-green-400" items={matchResult.matched_keywords} />
+            <FeedbackCard title="Missing keywords" icon="!" color="text-yellow-400" items={matchResult.missing_keywords} />
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
+          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
             <FeedbackCard title="Strengths for this JD" icon="+" color="text-green-400" items={matchResult.strengths} />
-            <FeedbackCard title="Gaps / Improvements" icon="-" color="text-red-400" items={matchResult.gaps} />
+            <FeedbackCard title="Gaps / improvements" icon="-" color="text-red-400" items={matchResult.gaps} />
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
-            <FeedbackCard title="Suggested Resume Bullets" icon="*" color="text-blue-400" items={matchResult.suggested_bullets} />
-            <FeedbackCard title="JD-Based Interview Questions" icon="?" color="text-purple-400" items={matchResult.interview_questions} />
+          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <FeedbackCard title="Suggested resume bullets" icon="*" color="text-blue-400" items={matchResult.suggested_bullets} />
+            <FeedbackCard title="JD-based interview questions" icon="?" color="text-purple-400" items={matchResult.interview_questions} />
           </div>
-        </div>
+        </section>
       )}
 
       {/* Results */}
       {result && (
-        <div className="mt-8">
-          <h2 className="text-2xl font-bold mb-4">Analysis Results</h2>
-
-          {/* Score Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
-            <ScoreCard
-              title="Overall Score"
-              value={`${result.score ?? 0}/10`}
-              subtitle="Keep improving!"
-              color="text-green-400"
-            />
-
-            <ScoreCard
-              title="ATS Match Score"
-              value={`${result.ats_score ?? 0}%`}
-              subtitle="Based on role and JD"
-              color="text-yellow-400"
-            />
-
-            <ScoreCard
-              title="Skills Match"
-              value={`${result.skills_match ?? 0}%`}
-              subtitle="Relevant skills found"
-              color="text-blue-400"
-            />
-
-            <ScoreCard
-              title="Keyword Match"
-              value={`${result.keyword_match ?? 0}%`}
-              subtitle="Add more job keywords"
-              color="text-purple-400"
-            />
-
-            <ScoreCard
-              title="Target Role"
-              value={targetRole}
-              subtitle="Selected profile"
-              color="text-green-400"
-            />
+        <section className="space-y-4">
+          <div className="flex items-end justify-between gap-4">
+            <div>
+              <h2 className="text-2xl font-bold text-white">Analysis results</h2>
+              <p className="mt-1 text-sm text-gray-400">General resume feedback for the selected target role.</p>
+            </div>
           </div>
 
-          {/* Feedback Cards */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mt-4">
-            <FeedbackCard
-              title="Strengths"
-              icon="✅"
-              color="text-green-400"
-              items={result.strengths}
-            />
-
-            <FeedbackCard
-              title="Weaknesses"
-              icon="❌"
-              color="text-red-400"
-              items={result.weaknesses}
-            />
-
-            <FeedbackCard
-              title="Missing Skills"
-              icon="⚠️"
-              color="text-yellow-400"
-              items={result.missing_skills}
-            />
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-5">
+            <ScoreCard title="Overall score" value={`${result.score ?? 0}/10`} subtitle="Resume quality" color="text-green-400" />
+            <ScoreCard title="ATS match" value={`${result.ats_score ?? 0}%`} subtitle="Role/JD fit" color="text-yellow-400" />
+            <ScoreCard title="Skills match" value={`${result.skills_match ?? 0}%`} subtitle="Relevant skills" color="text-blue-400" />
+            <ScoreCard title="Keyword match" value={`${result.keyword_match ?? 0}%`} subtitle="Keyword coverage" color="text-purple-400" />
+            <ScoreCard title="Target role" value={targetRole} subtitle="Selected profile" color="text-emerald-400" />
           </div>
 
-          {/* Suggestions + Roadmap */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
-            <div className="bg-gray-900 border border-gray-800 rounded-xl p-5">
-              <h3 className="text-lg font-bold mb-3">
-                Improvement Suggestions
-              </h3>
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <FeedbackCard title="Strengths" icon="+" color="text-green-400" items={result.strengths} />
+            <FeedbackCard title="Weaknesses" icon="-" color="text-red-400" items={result.weaknesses} />
+            <FeedbackCard title="Missing skills" icon="!" color="text-yellow-400" items={result.missing_skills} />
+          </div>
 
-              <p className="text-gray-300 leading-7">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="rounded-2xl border border-gray-800 bg-gray-900/80 p-5">
+              <h3 className="text-lg font-semibold text-white mb-3">Improvement suggestions</h3>
+              <p className="text-sm leading-7 text-gray-300">
                 {result.suggestions || "No suggestions available."}
               </p>
             </div>
 
-            <div className="bg-gray-900 border border-gray-800 rounded-xl p-5">
-              <h3 className="text-lg font-bold mb-3">Recommended Roadmap</h3>
-
-              <ul className="space-y-2 text-gray-300">
+            <div className="rounded-2xl border border-gray-800 bg-gray-900/80 p-5">
+              <h3 className="text-lg font-semibold text-white mb-3">Recommended roadmap</h3>
+              <ul className="space-y-2 text-sm text-gray-300">
                 {(result.recommended_roadmap || [
                   "Docker and containerization",
                   "CI/CD with GitHub Actions",
@@ -711,7 +693,7 @@ ${Array.isArray(result.recommended_roadmap) &&
                   "System design basics",
                 ]).map((item, index) => (
                   <li key={index} className="flex gap-2">
-                    <span className="text-blue-400">•</span>
+                    <span className="mt-0.5 text-blue-400">-</span>
                     <span>{item}</span>
                   </li>
                 ))}
@@ -719,32 +701,33 @@ ${Array.isArray(result.recommended_roadmap) &&
             </div>
           </div>
 
-          {/* Action Buttons */}
-          <div className="flex flex-wrap justify-center gap-4 mt-6">
+          <div className="flex flex-wrap justify-center gap-3 pt-2">
             <button
+              type="button"
               onClick={downloadReportPDF}
-              className="border border-purple-600 text-purple-400 px-6 py-2 rounded-lg hover:bg-purple-950 transition"
+              className="rounded-xl border border-purple-500/50 px-5 py-2.5 text-sm font-medium text-purple-300 transition hover:bg-purple-500/10 cursor-pointer"
             >
-              Download Report PDF
+              Download report PDF
             </button>
-
             <button
+              type="button"
               onClick={copyResults}
-              className="border border-blue-600 text-blue-400 px-6 py-2 rounded-lg hover:bg-blue-950 transition"
+              className="rounded-xl border border-blue-500/50 px-5 py-2.5 text-sm font-medium text-blue-300 transition hover:bg-blue-500/10 cursor-pointer"
             >
-              Copy Results
+              Copy results
             </button>
-
             <button
+              type="button"
               onClick={shareResults}
-              className="border border-gray-600 text-gray-300 px-6 py-2 rounded-lg hover:bg-gray-800 transition"
+              className="rounded-xl border border-gray-700 px-5 py-2.5 text-sm font-medium text-gray-200 transition hover:bg-gray-800 cursor-pointer"
             >
-              Share Results
+              Share results
             </button>
           </div>
-        </div>
+        </section>
       )}
-    </div>
+      </div>
+    </main>
   );
 }
 
@@ -760,18 +743,14 @@ function ScoreCard({
   color: string;
 }) {
   return (
-    <div className="bg-gray-900 border border-gray-800 rounded-xl p-5 text-center">
-      <p className="text-sm text-gray-400 mb-3">{title}</p>
-
-      <div
-        className={`mx-auto mb-3 w-24 h-24 rounded-full border-4 border-gray-700 flex items-center justify-center ${color}`}
-      >
-        <span className="font-bold text-base text-white text-center px-2 break-words">
+    <div className="rounded-2xl border border-gray-800 bg-gray-900/70 p-5 text-center">
+      <p className="mb-3 text-sm text-gray-400">{title}</p>
+      <div className={`mx-auto mb-3 flex h-24 w-24 items-center justify-center rounded-full border-4 border-gray-700/80 bg-gray-950/40 ${color}`}>
+        <span className="px-2 text-center text-base font-bold text-white break-words">
           {value}
         </span>
       </div>
-
-      <p className={`font-semibold ${color}`}>{subtitle}</p>
+      <p className={`text-sm font-medium ${color}`}>{subtitle}</p>
     </div>
   );
 }
@@ -788,17 +767,17 @@ function FeedbackCard({
   items?: string[];
 }) {
   return (
-    <div className="bg-gray-900 border border-gray-800 rounded-xl p-5">
-      <h3 className={`text-lg font-bold mb-3 ${color}`}>
-        {icon} {title}
+    <div className="rounded-2xl border border-gray-800 bg-gray-900/70 p-5">
+      <h3 className={`mb-3 text-lg font-semibold ${color}`}>
+        <span className="mr-2 inline-flex h-6 w-6 items-center justify-center rounded-md bg-gray-800 text-sm">{icon}</span>
+        {title}
       </h3>
-
-      <ul className="space-y-2 text-gray-300">
+      <ul className="space-y-2 text-sm text-gray-300">
         {Array.isArray(items) && items.length > 0 ? (
           items.map((item, index) => (
             <li key={index} className="flex gap-2">
-              <span className={color}>•</span>
-              <span>{item}</span>
+              <span className={`${color} mt-0.5`}>-</span>
+              <span className="leading-6">{item}</span>
             </li>
           ))
         ) : (

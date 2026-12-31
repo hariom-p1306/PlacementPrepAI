@@ -1,6 +1,15 @@
-export const Card = ({ children }: { children: React.ReactNode }) => {
+import type { ReactNode } from "react";
+
+type CardProps = {
+  children: ReactNode;
+  className?: string;
+};
+
+export const Card = ({ children, className = "" }: CardProps) => {
   return (
-    <div className="p-6 rounded-xl shadow-md bg-white">
+    <div
+      className={`bg-gray-900 border border-gray-800 rounded-2xl p-6 shadow-xl shadow-black/20 ${className}`}
+    >
       {children}
     </div>
   );

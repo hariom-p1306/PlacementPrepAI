@@ -29,6 +29,7 @@ type InterviewEvaluationResult = {
   weaknesses: string[];
   improvement_tips: string[];
   ideal_answer: string;
+  follow_up_question?: string;
 };
 
 function extractJson(text: string) {
@@ -66,6 +67,10 @@ function normalizeResult(
     improvement_tips: normalizeArray(parsed.improvement_tips),
     ideal_answer:
       typeof parsed.ideal_answer === "string" ? parsed.ideal_answer : "",
+    ...(typeof parsed.follow_up_question === "string" &&
+    parsed.follow_up_question.trim()
+      ? { follow_up_question: parsed.follow_up_question.trim() }
+      : {}),
   };
 }
 

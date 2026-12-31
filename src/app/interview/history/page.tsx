@@ -38,7 +38,6 @@ export default function InterviewHistoryPage() {
     try {
       const res = await fetch("/api/interview/history");
       const data = await res.json();
-
       setSessions(data.sessions || []);
     } catch (error) {
       console.error("Failed to fetch interview history:", error);
@@ -60,15 +59,9 @@ export default function InterviewHistoryPage() {
 
     try {
       setCleanupLoading(true);
-
-      const res = await fetch("/api/interview/cleanup", {
-        method: "DELETE",
-      });
-
+      const res = await fetch("/api/interview/cleanup", { method: "DELETE" });
       const data = await res.json();
-
       alert(data.message || "Cleanup completed.");
-
       await fetchHistory();
     } catch (error) {
       console.error("Cleanup failed:", error);
@@ -80,7 +73,6 @@ export default function InterviewHistoryPage() {
 
   const formatDate = (date?: string | null) => {
     if (!date) return "Not completed";
-
     return new Intl.DateTimeFormat("en-IN", {
       day: "2-digit",
       month: "short",
@@ -98,7 +90,6 @@ export default function InterviewHistoryPage() {
   };
 
   const totalCompleted = sessions.length;
-
   const averageScore =
     sessions.length > 0
       ? Number(
@@ -110,7 +101,6 @@ export default function InterviewHistoryPage() {
           ).toFixed(1)
         )
       : 0;
-
   const bestScore =
     sessions.length > 0
       ? Math.max(...sessions.map((session) => Number(session.averageScore || 0)))
@@ -118,229 +108,217 @@ export default function InterviewHistoryPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-950 text-white p-6">
-        Loading interview history...
-      </div>
+      <main className="min-h-screen px-4 py-8 sm:px-6 md:px-8 md:py-10">
+        <div className="mx-auto max-w-6xl">
+          <div className="rounded-2xl border border-gray-800 bg-gray-900/70 p-8">
+            <div className="h-6 w-52 animate-pulse rounded bg-gray-800" />
+            <div className="mt-3 h-4 w-80 max-w-full animate-pulse rounded bg-gray-800" />
+            <div className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div key={i} className="h-24 animate-pulse rounded-xl bg-gray-800/70" />
+              ))}
+            </div>
+          </div>
+        </div>
+      </main>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-950 text-white px-4 py-10">
-      <div className="max-w-6xl mx-auto">
-        <div className="mb-8 flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+    <main className="min-h-screen px-4 py-8 sm:px-6 md:px-8 md:py-10">
+      <div className="mx-auto max-w-6xl space-y-6">
+        <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
           <div>
-            <h1 className="text-3xl md:text-4xl font-bold">
-              Interview History
+            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-xs font-medium text-blue-300">
+              Practice review
+            </div>
+            <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
+              Past Interviews
             </h1>
-
-            <p className="text-gray-400 mt-2">
-              Review your completed mock interviews, scores, answers, and AI
-              feedback.
+            <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-400 sm:text-base">
+              Review your completed mock interviews, scores, answers, and AI feedback.
             </p>
           </div>
 
-          <button
-            onClick={handleCleanupSessions}
-            disabled={cleanupLoading}
-            className="bg-gray-800 hover:bg-red-600 border border-gray-700 hover:border-red-500 px-5 py-3 rounded-xl font-semibold transition disabled:opacity-60"
-          >
-            {cleanupLoading ? "Cleaning..." : "Clean Incomplete Sessions"}
-          </button>
+          <div className="flex flex-wrap gap-3">
+            <a
+              href="/interview/start"
+              className="inline-flex items-center justify-center rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-500"
+            >
+              Start interview
+            </a>
+            <button
+              type="button"
+              onClick={handleCleanupSessions}
+              disabled={cleanupLoading}
+              className="inline-flex items-center justify-center rounded-xl border border-gray-700 bg-gray-900 px-5 py-3 text-sm font-semibold text-gray-200 transition hover:border-red-500/50 hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+            >
+              {cleanupLoading ? "Cleaning..." : "Clean incomplete sessions"}
+            </button>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
-          <div className="bg-gray-900 border border-gray-800 rounded-2xl p-5">
-            <p className="text-gray-500 text-sm">Completed Interviews</p>
-            <p className="text-3xl font-bold mt-2">{totalCompleted}</p>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-2xl border border-gray-800 bg-gray-900/80 p-5 shadow-xl shadow-black/10">
+            <p className="text-xs font-medium text-gray-500">Completed interviews</p>
+            <p className="mt-2 text-3xl font-bold text-white">{totalCompleted}</p>
+            <p className="mt-1 text-[11px] text-gray-500">Sessions with submitted answers</p>
           </div>
-
-          <div className="bg-gray-900 border border-gray-800 rounded-2xl p-5">
-            <p className="text-gray-500 text-sm">Average Score</p>
-            <p className={`text-3xl font-bold mt-2 ${getScoreColor(averageScore)}`}>
-              {averageScore}/10
-            </p>
+          <div className="rounded-2xl border border-gray-800 bg-gray-900/80 p-5 shadow-xl shadow-black/10">
+            <p className="text-xs font-medium text-gray-500">Average score</p>
+            <p className={`mt-2 text-3xl font-bold ${getScoreColor(averageScore)}`}>{averageScore}/10</p>
+            <p className="mt-1 text-[11px] text-gray-500">Across completed sessions</p>
           </div>
-
-          <div className="bg-gray-900 border border-gray-800 rounded-2xl p-5">
-            <p className="text-gray-500 text-sm">Best Score</p>
-            <p className={`text-3xl font-bold mt-2 ${getScoreColor(bestScore)}`}>
-              {bestScore}/10
-            </p>
+          <div className="rounded-2xl border border-gray-800 bg-gray-900/80 p-5 shadow-xl shadow-black/10">
+            <p className="text-xs font-medium text-gray-500">Best score</p>
+            <p className={`mt-2 text-3xl font-bold ${getScoreColor(bestScore)}`}>{bestScore}/10</p>
+            <p className="mt-1 text-[11px] text-gray-500">Your highest session average</p>
           </div>
         </div>
 
         {sessions.length === 0 ? (
-          <div className="bg-gray-900 border border-gray-800 rounded-2xl p-8 text-center">
-            <h2 className="text-xl font-semibold mb-2">
-              No completed interviews yet
-            </h2>
-
-            <p className="text-gray-400 mb-5">
-              Complete an interview and submit your answer to see history here.
+          <div className="rounded-2xl border border-gray-800 bg-gray-900/80 p-8 text-center">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-gray-800 text-gray-400">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+              </svg>
+            </div>
+            <h2 className="text-lg font-semibold text-white">No completed interviews yet</h2>
+            <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-gray-400">
+              Complete an interview and submit your answer to see your history and feedback here.
             </p>
-
             <a
               href="/interview/start"
-              className="inline-block bg-blue-600 hover:bg-blue-700 px-5 py-3 rounded-xl font-semibold"
+              className="mt-5 inline-flex rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-500"
             >
-              Start Interview
+              Start interview
             </a>
           </div>
         ) : (
-          <div className="space-y-5">
+          <div className="space-y-4">
             {sessions.map((session) => {
               const isExpanded = expandedSessionId === session.id;
               const score = session.averageScore ?? 0;
 
               return (
-                <div
+                <article
                   key={session.id}
-                  className="bg-gray-900 border border-gray-800 rounded-2xl p-5"
+                  className="rounded-2xl border border-gray-800 bg-gray-900/80 p-5 shadow-xl shadow-black/10"
                 >
-                  <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-                    <div>
-                      <div className="flex flex-wrap gap-2 mb-3">
-                        <span className="px-3 py-1 rounded-full bg-blue-600/20 border border-blue-500 text-blue-300 text-xs">
+                  <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                    <div className="min-w-0">
+                      <div className="mb-3 flex flex-wrap gap-2 text-xs">
+                        <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-blue-300">
                           {session.interviewType}
                         </span>
-
-                        <span className="px-3 py-1 rounded-full bg-purple-600/20 border border-purple-500 text-purple-300 text-xs">
+                        <span className="rounded-full border border-purple-500/30 bg-purple-500/10 px-3 py-1 text-purple-300">
                           {session.topic || "General"}
                         </span>
-
-                        <span className="px-3 py-1 rounded-full bg-green-600/20 border border-green-500 text-green-300 text-xs">
+                        <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-emerald-300">
                           {session.difficulty || "Easy"}
                         </span>
                       </div>
 
-                      <h2 className="text-xl font-bold">
-                        {session.interviewType} Mock Interview
+                      <h2 className="text-xl font-semibold text-white">
+                        {session.interviewType} mock interview
                       </h2>
-
-                      <p className="text-sm text-gray-400 mt-1">
+                      <p className="mt-1 text-sm text-gray-400">
                         Completed on {formatDate(session.completedAt)}
                       </p>
-
-                      <p className="text-sm text-gray-400 mt-1">
+                      <p className="mt-1 text-sm text-gray-500">
                         Questions attempted: {session.answers.length}
                       </p>
                     </div>
 
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-                      <div className="bg-gray-950 border border-gray-800 rounded-xl px-5 py-3 text-center">
-                        <p className="text-xs text-gray-500">Average Score</p>
-                        <p
-                          className={`text-2xl font-bold ${getScoreColor(
-                            score
-                          )}`}
-                        >
+                    <div className="flex items-center gap-3">
+                      <div className="rounded-xl border border-gray-800 bg-gray-950/60 px-5 py-3 text-center min-w-[120px]">
+                        <p className="text-[11px] text-gray-500">Average score</p>
+                        <p className={`mt-1 text-2xl font-bold ${getScoreColor(score)}`}>
                           {score}/10
                         </p>
                       </div>
-
                       <button
-                        onClick={() =>
-                          setExpandedSessionId(isExpanded ? null : session.id)
-                        }
-                        className="bg-blue-600 hover:bg-blue-700 px-5 py-3 rounded-xl font-semibold"
+                        type="button"
+                        onClick={() => setExpandedSessionId(isExpanded ? null : session.id)}
+                        className="inline-flex items-center justify-center rounded-xl border border-gray-700 bg-gray-800 px-4 py-3 text-sm font-medium text-gray-100 transition hover:bg-gray-700 cursor-pointer"
                       >
-                        {isExpanded ? "Hide Feedback" : "View Feedback"}
+                        {isExpanded ? "Hide feedback" : "View feedback"}
                       </button>
                     </div>
                   </div>
 
                   {isExpanded && (
-                    <div className="mt-6 space-y-4">
+                    <div className="mt-5 space-y-4 border-t border-gray-800 pt-5">
                       {session.answers.map((answer, index) => (
                         <div
                           key={answer.id}
-                          className="bg-gray-950 border border-gray-800 rounded-xl p-5"
+                          className="rounded-xl border border-gray-800 bg-gray-950/50 p-5"
                         >
-                          <div className="flex justify-between gap-4 mb-4">
-                            <h3 className="font-bold">Question {index + 1}</h3>
-
-                            <span
-                              className={`font-bold ${getScoreColor(
-                                answer.score
-                              )}`}
-                            >
+                          <div className="mb-4 flex items-start justify-between gap-4">
+                            <div>
+                              <p className="text-xs font-medium text-gray-500">Question {index + 1}</p>
+                              <h3 className="mt-1 text-sm font-semibold text-gray-100 leading-6">
+                                {answer.question}
+                              </h3>
+                            </div>
+                            <span className={`shrink-0 rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-semibold ${getScoreColor(answer.score)}`}>
                               {answer.score}/10
                             </span>
                           </div>
 
                           <div className="space-y-4 text-sm leading-6">
                             <div>
-                              <p className="text-gray-500 font-semibold mb-1">
-                                Question
-                              </p>
-                              <p className="text-gray-200 whitespace-pre-wrap">
-                                {answer.question}
-                              </p>
-                            </div>
-
-                            <div>
-                              <p className="text-gray-500 font-semibold mb-1">
-                                Your Answer
-                              </p>
-                              <p className="text-gray-300 whitespace-pre-wrap">
+                              <p className="mb-1 font-medium text-gray-400">Your answer</p>
+                              <p className="whitespace-pre-wrap text-gray-300">
                                 {answer.answer || "No answer submitted."}
                               </p>
                             </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                              <div>
-                                <p className="text-green-400 font-semibold mb-1">
-                                  Strengths
-                                </p>
-                                <ul className="list-disc list-inside text-gray-300 space-y-1">
+                            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                              <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4">
+                                <p className="mb-2 font-medium text-green-400">Strengths</p>
+                                <ul className="space-y-1.5 text-gray-300">
                                   {(answer.strengths || []).length > 0 ? (
                                     answer.strengths.map((item) => (
-                                      <li key={item}>{item}</li>
+                                      <li key={item} className="flex gap-2"><span className="text-green-400">-</span><span>{item}</span></li>
                                     ))
                                   ) : (
-                                    <li>No strengths available.</li>
+                                    <li className="text-gray-500">No strengths available.</li>
                                   )}
                                 </ul>
                               </div>
 
-                              <div>
-                                <p className="text-red-400 font-semibold mb-1">
-                                  Weaknesses
-                                </p>
-                                <ul className="list-disc list-inside text-gray-300 space-y-1">
+                              <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4">
+                                <p className="mb-2 font-medium text-red-400">Weaknesses</p>
+                                <ul className="space-y-1.5 text-gray-300">
                                   {(answer.weaknesses || []).length > 0 ? (
                                     answer.weaknesses.map((item) => (
-                                      <li key={item}>{item}</li>
+                                      <li key={item} className="flex gap-2"><span className="text-red-400">-</span><span>{item}</span></li>
                                     ))
                                   ) : (
-                                    <li>No weaknesses available.</li>
+                                    <li className="text-gray-500">No weaknesses available.</li>
                                   )}
                                 </ul>
                               </div>
                             </div>
 
-                            <div>
-                              <p className="text-blue-400 font-semibold mb-1">
-                                Improvement Tips
-                              </p>
-                              <ul className="list-disc list-inside text-gray-300 space-y-1">
+                            <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4">
+                              <p className="mb-2 font-medium text-blue-400">Improvement tips</p>
+                              <ul className="space-y-1.5 text-gray-300">
                                 {(answer.improvementTips || []).length > 0 ? (
                                   answer.improvementTips.map((item) => (
-                                    <li key={item}>{item}</li>
+                                    <li key={item} className="flex gap-2"><span className="text-blue-400">-</span><span>{item}</span></li>
                                   ))
                                 ) : (
-                                  <li>No tips available.</li>
+                                  <li className="text-gray-500">No tips available.</li>
                                 )}
                               </ul>
                             </div>
 
-                            <div>
-                              <p className="text-yellow-400 font-semibold mb-1">
-                                Ideal Answer
-                              </p>
-                              <p className="text-gray-300 whitespace-pre-wrap">
-                                {answer.idealAnswer ||
-                                  "Ideal answer not available."}
+                            <div className="rounded-xl border border-gray-800 bg-gray-900/50 p-4">
+                              <p className="mb-2 font-medium text-yellow-400">Ideal answer</p>
+                              <p className="whitespace-pre-wrap text-gray-300">
+                                {answer.idealAnswer || "Ideal answer not available."}
                               </p>
                             </div>
                           </div>
@@ -348,12 +326,12 @@ export default function InterviewHistoryPage() {
                       ))}
                     </div>
                   )}
-                </div>
+                </article>
               );
             })}
           </div>
         )}
       </div>
-    </div>
+    </main>
   );
 }

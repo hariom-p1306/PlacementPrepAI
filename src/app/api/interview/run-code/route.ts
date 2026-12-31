@@ -44,12 +44,21 @@ function removeDuplicateImports(finalCode: string) {
   return [...imports, "", ...normalLines].join("\n").trim();
 }
 
-function getErrorOutput(error: any, fallback: string) {
-  if (error?.killed || error?.signal === "SIGTERM") {
+type ExecError = {
+  killed?: boolean;
+  signal?: string;
+  stderr?: string;
+  stdout?: string;
+  message?: string;
+};
+
+function getErrorOutput(error: unknown, fallback: string) {
+  const err = error as ExecError | null | undefined;
+  if (err?.killed || err?.signal === "SIGTERM") {
     return "Time Limit Exceeded: Your code took too long to run.";
   }
 
-  return error?.stderr || error?.stdout || error?.message || fallback;
+  return err?.stderr || err?.stdout || err?.message || fallback;
 }
 
 export async function POST(req: Request) {
@@ -160,7 +169,7 @@ ${cleanRunnerCode}
         timeout: 10000,
         maxBuffer: 1024 * 1024,
       });
-    } catch (compileError: any) {
+    } catch (compileError: unknown) {
       return NextResponse.json({
         output: getErrorOutput(compileError, "Compilation failed."),
         type: "compile_error",
@@ -181,19 +190,21 @@ ${cleanRunnerCode}
         type: "success",
         finalCode,
       });
-    } catch (runError: any) {
+    } catch (runError: unknown) {
+      const err = runError as ExecError | null | undefined;
       return NextResponse.json({
         output: getErrorOutput(runError, "Runtime error occurred."),
-        type: runError?.killed ? "time_limit_exceeded" : "runtime_error",
+        type: err?.killed ? "time_limit_exceeded" : "runtime_error",
         finalCode,
       });
     }
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Local Java runner error:", error);
+    const message = error instanceof Error ? error.message : undefined;
 
     return NextResponse.json(
       {
-        error: error?.message || "Something went wrong while running Java code.",
+        error: message || "Something went wrong while running Java code.",
       },
       { status: 500 }
     );

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import axios from "axios";
+import { prisma } from "@/lib/prisma";
 import {
   rateLimit,
   rateLimitUnavailableResponse,
@@ -74,7 +75,7 @@ export async function POST(req: Request) {
     if (!parsedBody.success) {
       return NextResponse.json({ reply: parsedBody.error }, { status: parsedBody.status });
     }
-    const { message } = parsedBody.data;
+    const { message, history } = parsedBody.data;
 
     if (!message || typeof message !== "string") {
       return NextResponse.json(
@@ -97,6 +98,36 @@ export async function POST(req: Request) {
       );
     }
 
+    const chatHistory = Array.isArray(history)
+      ? history
+          .slice(-10)
+          .filter(
+            (item): item is { role: string; content: string } =>
+              Boolean(item) &&
+              typeof item === "object" &&
+              typeof (item as { role?: unknown }).role === "string" &&
+              typeof (item as { content?: unknown }).content === "string"
+          )
+          .map((item) => ({
+            role: item.role === "user" ? ("user" as const) : ("assistant" as const),
+            content: item.content.slice(0, 2000),
+          }))
+      : [];
+
+    let profileContext = "";
+    try {
+      const latestResume = await prisma.resumeAnalysis.findFirst({
+        where: { user: { clerkId: userId } },
+        orderBy: { createdAt: "desc" },
+        select: { targetRole: true, atsScore: true, missingSkills: true },
+      });
+      if (latestResume) {
+        profileContext = `\nStudent Profile Context:\n- Target Role: ${latestResume.targetRole}\n- Latest Resume ATS Score: ${latestResume.atsScore}/100\n- Missing Skills: ${latestResume.missingSkills.slice(0, 8).join(", ") || "None noted"}\nUse this context naturally when relevant.`;
+      }
+    } catch {
+      // Non-blocking: continue without profile context if DB is unavailable.
+    }
+
     const response = await axios.post(
       "https://api.groq.com/openai/v1/chat/completions",
       {
@@ -113,18 +144,21 @@ Rules:
 - Be practical, friendly, and clear.
 - Give step-by-step guidance.
 - Keep answers useful for college students.
+- Remember the ongoing conversation and answer follow-up questions naturally.
 - If user asks about DSA, explain approach and practice plan.
 - If user asks about projects, suggest recruiter-friendly improvements.
 - If user asks about resume, suggest strong bullet points and missing skills.
 - If user asks about interview, give sample answer structure.
 - Avoid very long theory unless needed.
-- Use simple language.
+- Use simple language.${profileContext}
 `,
           },
-          {
-            role: "user",
-            content: message,
-          },
+          ...chatHistory,
+          ...(chatHistory.length > 0 &&
+          chatHistory[chatHistory.length - 1]?.role === "user" &&
+          chatHistory[chatHistory.length - 1]?.content === message
+            ? []
+            : [{ role: "user" as const, content: message }]),
         ],
         temperature: 0.4,
         max_tokens: 800,
