@@ -1,22 +1,31 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useInterviewStore } from "@/features/interview/interview.store";
-import { ProgressBar } from "@/components/interview/ProgressBar";
 import { useTimer } from "@/hooks/useTimer";
 import { questions } from "@/data/questions";
+import { InterviewRoom, type GroundedInfo } from "@/components/interview/InterviewRoom";
+import { FeedbackPanel, type FeedbackItem } from "@/components/interview/FeedbackPanel";
+import { useSpeech } from "@/hooks/useSpeech";
+import { useWebcam } from "@/hooks/useWebcam";
 
 type InterviewConfig = {
   interviewType: string;
   topic: string;
   difficulty: string;
+  questionCount?: number;
+  useResume?: boolean;
 };
+
+type LiveQuestion = { question: string; focus?: string; basis?: string };
 
 const defaultConfig: InterviewConfig = {
   interviewType: "DSA",
   topic: "Array",
   difficulty: "Easy",
+  questionCount: 3,
+  useResume: true,
 };
 
 const answerGuides: Record<string, string[]> = {
@@ -59,14 +68,16 @@ export default function SessionPage() {
     _hasHydrated,
   } = useInterviewStore();
 
-  const total = questions.length;
-  const currentFeedback = feedbacks[currentIndex];
+  const currentFeedback = feedbacks[currentIndex] as FeedbackItem | undefined;
 
   const [config, setConfig] = useState<InterviewConfig>(defaultConfig);
   const [isConfigReady, setIsConfigReady] = useState(false);
   const [question, setQuestion] = useState("");
   const [input, setInput] = useState("");
 
+  const [questionLoading, setQuestionLoading] = useState(true);
+  const [questionError, setQuestionError] = useState<string | null>(null);
+  const [evalError, setEvalError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [sessionId, setSessionId] = useState("");
 
@@ -74,7 +85,6 @@ export default function SessionPage() {
   const lastFetchKeyRef = useRef("");
 
   const [showFeedback, setShowFeedback] = useState(false);
-  const [isListening, setIsListening] = useState(false);
 
   const [runLoading, setRunLoading] = useState(false);
   const [runOutput, setRunOutput] = useState("");
@@ -83,13 +93,70 @@ export default function SessionPage() {
   const [editorHeight, setEditorHeight] = useState(320);
   const [isDragging, setIsDragging] = useState(false);
 
+  // Live room (HR/DBMS/OOPS)
+  const [liveQueue, setLiveQueue] = useState<LiveQuestion[]>([]);
+  const [groundedInfo, setGroundedInfo] = useState<GroundedInfo | null>(null);
+  const [autoSpeak, setAutoSpeak] = useState(true);
+  const [micOn, setMicOn] = useState(true);
+  const autoListenRef = useRef<() => void>(() => {});
+
   const activeInterviewType =
     config.interviewType || interviewType || defaultConfig.interviewType;
-
   const activeTopic = config.topic || defaultConfig.topic;
   const activeDifficulty = config.difficulty || defaultConfig.difficulty;
-
   const isDSA = activeInterviewType === "DSA";
+  const isLiveRoom = ["HR", "OOPS", "DBMS"].includes(activeInterviewType.toUpperCase());
+  const effectiveDifficulty = isLiveRoom
+    ? currentIndex === 0
+      ? "Easy"
+      : currentIndex === 1
+        ? "Medium"
+        : "Hard"
+    : activeDifficulty;
+
+  const desiredCount =
+    config.questionCount && [3, 5, 8].includes(config.questionCount)
+      ? config.questionCount
+      : 3;
+  const total = isLiveRoom ? Math.max(liveQueue.length || desiredCount, 1) : questions.length;
+
+  const {
+    isSpeaking: aiSpeaking,
+    isListening: speechListening,
+    interimTranscript,
+    speechError,
+    speak,
+    stopSpeaking,
+    startListening: startSpeechListening,
+    stopListening: stopSpeechListening,
+  } = useSpeech({
+    onFinalTranscript: (text) => {
+      setInput((prev) => (prev ? `${prev} ${text}` : text));
+    },
+    onSpeakEnd: () => {
+      autoListenRef.current();
+    },
+  });
+
+  useEffect(() => {
+    autoListenRef.current = () => {
+      if (isLiveRoom && micOn && !showFeedback && !loading) {
+        startSpeechListening();
+      }
+    };
+  }, [isLiveRoom, micOn, showFeedback, loading, startSpeechListening]);
+
+  const { videoRef, cameraOn, cameraError, toggleCamera } = useWebcam();
+
+  useEffect(() => {
+    if (isLiveRoom && autoSpeak && question && !questionLoading && !showFeedback) {
+      const intro =
+        currentIndex === 0
+          ? `Hi! I'm Ananya, and I'll be taking your ${activeInterviewType} interview today. `
+          : "";
+      speak(`${intro}${question}`);
+    }
+  }, [isLiveRoom, autoSpeak, question, questionLoading, showFeedback, currentIndex, activeInterviewType, speak]);
 
   const runnerParts = question.split("Runner Code:");
   const questionWithoutRunner = runnerParts[0]?.trim() || "";
@@ -99,136 +166,191 @@ export default function SessionPage() {
   const questionText = questionParts[0]?.trim() || "";
   const functionSignature = questionParts[1]?.trim() || "";
 
-  const extractStarterCode = (signature: string) => {
-    if (!signature) return "";
-    return signature.replace(/^Java:\s*/i, "").trim();
-  };
+  const starterCode = functionSignature
+    ? functionSignature.replace(/^Java:\s*/i, "").trim()
+    : "";
 
-  const getAnswerGuide = () => {
-    return answerGuides[activeInterviewType] || answerGuides.GENERAL;
-  };
+  const getAnswerGuide = () => answerGuides[activeInterviewType] || answerGuides.GENERAL;
 
   const getAnswerPlaceholder = () => {
     if (activeInterviewType === "HR") {
-      return `Write your answer here...
-
-Example structure:
-In my previous project, I worked on...
-My responsibility was...
-I contributed by...
-The result was...`;
+      return `Write your answer here...\n\nExample structure:\nIn my previous project, I worked on...\nMy responsibility was...\nI contributed by...\nThe result was...`;
     }
-
     if (activeInterviewType === "DBMS") {
-      return `Write your DBMS answer here...
-
-Example structure:
-Definition:
-Key difference:
-Example:
-Use case:`;
+      return `Write your DBMS answer here...\n\nExample structure:\nDefinition:\nKey difference:\nExample:\nUse case:`;
     }
-
     if (activeInterviewType === "OOPS") {
-      return `Write your OOPS answer here...
-
-Example structure:
-Concept:
-Real-world example:
-How it is used in programming:`;
+      return `Write your OOPS answer here...\n\nExample structure:\nConcept:\nReal-world example:\nHow it is used in programming:`;
     }
-
     return "Write your answer here...";
   };
 
-  const fetchQuestion = async (forceNew = false) => {
+  const fetchGeneratedQuestion = async (forceNew = false, sessionOverride?: string) => {
     const fetchKey = `${activeInterviewType}-${activeTopic}-${activeDifficulty}-${currentIndex}`;
-
-    if (!forceNew && lastFetchKeyRef.current === fetchKey) {
-      return;
-    }
-
-    if (isFetchingQuestionRef.current) {
-      return;
-    }
+    if (!forceNew && lastFetchKeyRef.current === fetchKey) return;
+    if (isFetchingQuestionRef.current) return;
 
     try {
       isFetchingQuestionRef.current = true;
       lastFetchKeyRef.current = fetchKey;
-
+      setQuestionLoading(true);
+      setQuestionError(null);
+      setEvalError(null);
       setQuestion("");
       setRunOutput("");
       setShowFeedback(false);
+      resetTimer();
 
       const res = await fetch("/api/interview/generate", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           interviewType: activeInterviewType,
           topic: activeTopic,
-          difficulty: activeDifficulty,
+          difficulty: effectiveDifficulty,
         }),
       });
 
       const data = await res.json();
-
       if (!res.ok) {
-        console.error("Question generation failed:", data);
-        setQuestion(data.error || "Failed to generate question. Please try again.");
+        setQuestionError(data.error || "Failed to generate question. Please try again.");
         return;
       }
 
-      setSessionId(data.sessionId || "");
-
+      const sid = sessionOverride || data.sessionId || "";
+      setSessionId(sid);
       const generatedQuestion = data.question || "";
       setQuestion(generatedQuestion);
 
       if (activeInterviewType === "DSA") {
         const generatedRunnerParts = generatedQuestion.split("Runner Code:");
         const generatedQuestionWithoutRunner = generatedRunnerParts[0] || "";
-
-        const generatedQuestionParts =
-          generatedQuestionWithoutRunner.split("Function Signature:");
-
-        const generatedFunctionSignature =
-          generatedQuestionParts[1]?.trim() || "";
-
-        const starterCode = extractStarterCode(generatedFunctionSignature);
-        setInput(starterCode);
+        const generatedQuestionParts = generatedQuestionWithoutRunner.split("Function Signature:");
+        const generatedSignature = generatedQuestionParts[1]?.trim() || "";
+        const generatedStarter = generatedSignature
+          ? generatedSignature.replace(/^Java:\s*/i, "").trim()
+          : "";
+        setInput(generatedStarter);
       } else {
         setInput("");
       }
     } catch (error) {
       console.error("Error fetching question:", error);
-      setQuestion("Something went wrong while generating the question.");
+      setQuestionError("Something went wrong while generating the question.");
     } finally {
+      setQuestionLoading(false);
       isFetchingQuestionRef.current = false;
     }
   };
 
+  const bootstrapLiveRoom = async (forceNew = false) => {
+    const fetchKey = `live-${activeInterviewType}-${activeTopic}-${activeDifficulty}-${desiredCount}-${config.useResume !== false}`;
+    if (!forceNew && lastFetchKeyRef.current === fetchKey) return;
+    if (isFetchingQuestionRef.current) return;
+    try {
+      isFetchingQuestionRef.current = true;
+      lastFetchKeyRef.current = fetchKey;
+      setQuestionLoading(true);
+      setQuestionError(null);
+      setEvalError(null);
+      setShowFeedback(false);
+      resetTimer();
+
+      const res = await fetch("/api/interview/live-room", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          interviewType: activeInterviewType,
+          topic: activeTopic,
+          difficulty: activeDifficulty,
+          count: desiredCount,
+          useResume: config.useResume !== false,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setQuestionError(data.error || "Failed to start the live interview room.");
+        return;
+      }
+
+      setSessionId(data.sessionId || "");
+      const qs: LiveQuestion[] = Array.isArray(data.questions) ? data.questions : [];
+      setLiveQueue(qs);
+      const gi = data.groundedIn;
+      setGroundedInfo(
+        gi && typeof gi === "object"
+          ? {
+              chunksUsed: Number(gi.chunksUsed || 0),
+              source: typeof data.source === "string" ? data.source : undefined,
+              targetRole: typeof gi.targetRole === "string" ? gi.targetRole : undefined,
+              basis: qs[0]?.basis,
+              focus: qs[0]?.focus,
+            }
+          : null
+      );
+
+      if (qs.length > 0) {
+        setQuestion(qs[0].question);
+        setInput("");
+      } else {
+        // No resume-grounded questions: fall back to normal generation in the same session.
+        isFetchingQuestionRef.current = false;
+        await fetchGeneratedQuestion(true, data.sessionId || "");
+        return;
+      }
+    } catch (error) {
+      console.error("LIVE ROOM LOAD ERROR:", error);
+      setQuestionError("Something went wrong while starting the live interview room.");
+    } finally {
+      setQuestionLoading(false);
+      isFetchingQuestionRef.current = false;
+    }
+  };
+
+  const fetchQuestion = async (forceNew = false) => {
+    if (isLiveRoom && currentIndex === 0 && (forceNew || liveQueue.length === 0)) {
+      await bootstrapLiveRoom(forceNew);
+      return;
+    }
+    if (isLiveRoom && liveQueue.length > 0) {
+      const item = liveQueue[currentIndex];
+      if (item) {
+        setQuestion(item.question);
+        setGroundedInfo((prev) =>
+          prev ? { ...prev, basis: item.basis, focus: item.focus } : prev
+        );
+        setInput("");
+        setQuestionError(null);
+        setQuestionLoading(false);
+        resetTimer();
+        return;
+      }
+      // queue exhausted but session continues -> generate next
+      await fetchGeneratedQuestion(true, sessionId);
+      return;
+    }
+    await fetchGeneratedQuestion(forceNew);
+  };
+
   const evaluateAnswer = async () => {
+    setEvalError(null);
     try {
       const res = await fetch("/api/interview/evaluate", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           sessionId,
           question: questionWithoutRunner || question,
           answer: input,
           interviewType: activeInterviewType,
           topic: activeTopic,
-          difficulty: activeDifficulty,
+          difficulty: effectiveDifficulty,
         }),
       });
 
       const data = await res.json();
-
       if (!res.ok) {
-        console.error("Evaluation failed:", data);
+        setEvalError(data.error || "AI could not evaluate your answer. Please try again.");
         return;
       }
 
@@ -236,53 +358,76 @@ How it is used in programming:`;
       setShowFeedback(true);
     } catch (error) {
       console.error("Evaluation error:", error);
+      setEvalError("Network error while evaluating your answer. Please try again.");
     }
   };
 
   const handleSubmit = async () => {
-    if (!input.trim()) return;
-
+    if (!input.trim() || loading) return;
     if (!sessionId) {
-      console.error("Session ID missing. Please generate a question again.");
+      setEvalError("Session is not ready. Please refresh and try again.");
       return;
     }
-
+    stopSpeechListening();
+    stopSpeaking();
     setLoading(true);
     await evaluateAnswer();
     setLoading(false);
   };
 
   const goToNext = () => {
+    stopSpeechListening();
+    stopSpeaking();
     const result = nextQuestion(input);
-
     setInput("");
     setQuestion("");
     setRunOutput("");
     setShowFeedback(false);
-    setSessionId("");
-    resetTimer();
+    setEvalError(null);
 
     if (result === "COMPLETED") {
       router.push("/interview/result");
     } else {
-      fetchQuestion(true);
+      const nextIndex = currentIndex + 1;
+      if (isLiveRoom && liveQueue[nextIndex]) {
+        setQuestion(liveQueue[nextIndex].question);
+        setGroundedInfo((prev) =>
+          prev
+            ? { ...prev, basis: liveQueue[nextIndex].basis, focus: liveQueue[nextIndex].focus }
+            : prev
+        );
+        resetTimer();
+      } else {
+        void fetchQuestion(true);
+      }
     }
   };
 
   const handleSkipQuestion = () => {
+    stopSpeechListening();
+    stopSpeaking();
     const result = nextQuestion("");
-
     setInput("");
     setQuestion("");
     setRunOutput("");
     setShowFeedback(false);
-    setSessionId("");
-    resetTimer();
+    setEvalError(null);
 
     if (result === "COMPLETED") {
       router.push("/interview/result");
     } else {
-      fetchQuestion(true);
+      const nextIndex = currentIndex + 1;
+      if (isLiveRoom && liveQueue[nextIndex]) {
+        setQuestion(liveQueue[nextIndex].question);
+        setGroundedInfo((prev) =>
+          prev
+            ? { ...prev, basis: liveQueue[nextIndex].basis, focus: liveQueue[nextIndex].focus }
+            : prev
+        );
+        resetTimer();
+      } else {
+        void fetchQuestion(true);
+      }
     }
   };
 
@@ -291,36 +436,23 @@ How it is used in programming:`;
       setRunOutput("Please write your Java code first.");
       return;
     }
-
     if (!runnerCode) {
-      setRunOutput(
-        "Runner code is missing for this question. Please generate a new DSA question."
-      );
+      setRunOutput("Runner code is missing for this question. Please generate a new DSA question.");
       return;
     }
-
     try {
       setRunLoading(true);
       setRunOutput("Running your code...");
-
       const res = await fetch("/api/interview/run-code", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          code: input,
-          runnerCode,
-        }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: input, runnerCode }),
       });
-
       const data = await res.json();
-
       if (!res.ok) {
         setRunOutput(data?.error || "Something went wrong while running code.");
         return;
       }
-
       setRunOutput(data?.output || "Code executed, but no output was produced.");
     } catch (error) {
       console.error("Run code error:", error);
@@ -330,56 +462,29 @@ How it is used in programming:`;
     }
   };
 
-  const startListening = () => {
-    const SpeechRecognition =
-      (window as any).SpeechRecognition ||
-      (window as any).webkitSpeechRecognition;
-
-    if (!SpeechRecognition) {
-      alert("Speech Recognition is not supported in your browser.");
-      return;
+  const handleExit = () => {
+    const confirmed = window.confirm(
+      "Leave this interview? Unfinished questions will not be saved."
+    );
+    if (confirmed) {
+      stopSpeechListening();
+      stopSpeaking();
+      router.push("/interview/start");
     }
-
-    const recognition = new SpeechRecognition();
-
-    recognition.lang = "en-US";
-    recognition.start();
-
-    setIsListening(true);
-
-    recognition.onresult = (event: any) => {
-      const transcript = event.results[0][0].transcript;
-
-      setInput((prev) => {
-        if (!prev.trim()) return transcript;
-        return `${prev} ${transcript}`;
-      });
-
-      setIsListening(false);
-    };
-
-    recognition.onerror = () => {
-      setIsListening(false);
-    };
-
-    recognition.onend = () => {
-      setIsListening(false);
-    };
   };
 
   useEffect(() => {
     if (!_hasHydrated) return;
-
     const savedConfig = localStorage.getItem("interviewConfig");
-
     if (savedConfig) {
       try {
         const parsed = JSON.parse(savedConfig);
-
         setConfig({
           interviewType: parsed.interviewType || defaultConfig.interviewType,
           topic: parsed.topic || defaultConfig.topic,
           difficulty: parsed.difficulty || defaultConfig.difficulty,
+          questionCount: parsed.questionCount,
+          useResume: parsed.useResume,
         });
       } catch {
         setConfig(defaultConfig);
@@ -387,385 +492,399 @@ How it is used in programming:`;
     } else {
       setConfig(defaultConfig);
     }
-
     lastFetchKeyRef.current = "";
     setIsConfigReady(true);
   }, [_hasHydrated]);
 
   useEffect(() => {
     if (_hasHydrated && isConfigReady && config.interviewType) {
-      fetchQuestion();
+      void fetchQuestion();
     }
-
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    _hasHydrated,
-    isConfigReady,
-    config.interviewType,
-    config.topic,
-    config.difficulty,
-  ]);
+  }, [_hasHydrated, isConfigReady, config.interviewType, config.topic, config.difficulty, config.questionCount, config.useResume]);
 
   useEffect(() => {
     if (timeLeft === 0 && !showFeedback && input.trim()) {
-      handleSubmit();
+      void handleSubmit();
     }
-
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeLeft]);
 
-  const handleResizeMouseDown = () => {
-    setIsDragging(true);
-  };
-
+  const handleResizeMouseDown = () => setIsDragging(true);
   const handleResizeMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!isDragging) return;
-
     const container = e.currentTarget.getBoundingClientRect();
-    const newLeftWidth = ((e.clientX - container.left) / container.width) * 100;
-
-    if (newLeftWidth >= 35 && newLeftWidth <= 65) {
-      setLeftWidth(newLeftWidth);
-    }
+    const nextWidth = ((e.clientX - container.left) / container.width) * 100;
+    if (nextWidth >= 35 && nextWidth <= 65) setLeftWidth(nextWidth);
   };
-
-  const handleResizeMouseUp = () => {
-    setIsDragging(false);
-  };
+  const handleResizeMouseUp = () => setIsDragging(false);
 
   const formatTime = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
-
     return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
   };
 
-  const getTimerColor = (seconds: number) => {
-    if (seconds <= 30) return "text-red-400";
-    if (seconds <= 60) return "text-yellow-400";
-    return "text-gray-300";
-  };
+  const timerTone =
+    timeLeft <= 30
+      ? "border-red-500/40 bg-red-500/10 text-red-300"
+      : timeLeft <= 60
+        ? "border-yellow-500/40 bg-yellow-500/10 text-yellow-300"
+        : "border-gray-700 bg-gray-900 text-gray-200";
 
   if (!_hasHydrated || !isConfigReady) {
     return (
-      <div className="min-h-screen bg-gray-950 text-white px-4 py-6">
-        Loading...
-      </div>
+      <main className="min-h-screen bg-gray-950 px-4 py-8">
+        <div className="mx-auto max-w-7xl space-y-4">
+          <div className="h-14 animate-pulse rounded-2xl bg-gray-900" />
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+            <div className="h-96 animate-pulse rounded-2xl bg-gray-900" />
+            <div className="h-96 animate-pulse rounded-2xl bg-gray-900" />
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  if (isLiveRoom) {
+    const aiState = loading
+      ? "thinking"
+      : aiSpeaking
+        ? "speaking"
+        : speechListening
+          ? "listening"
+          : showFeedback
+            ? "feedback"
+            : "idle";
+
+    return (
+      <InterviewRoom
+        interviewType={activeInterviewType}
+        topic={activeTopic}
+        difficulty={effectiveDifficulty}
+        currentIndex={currentIndex}
+        total={total}
+        timeLeft={timeLeft}
+        question={question}
+        questionLoading={questionLoading}
+        questionError={questionError}
+        onRetryQuestion={() => {
+          lastFetchKeyRef.current = "";
+          void fetchQuestion(true);
+        }}
+        onExit={handleExit}
+        aiState={aiState}
+        autoSpeak={autoSpeak}
+        onToggleAutoSpeak={() => setAutoSpeak((prev) => !prev)}
+        onSpeakQuestion={() => speak(question)}
+        onStopSpeaking={stopSpeaking}
+        isListening={speechListening}
+        interimTranscript={interimTranscript}
+        speechError={speechError}
+        onStartListening={startSpeechListening}
+        onStopListening={stopSpeechListening}
+        micOn={micOn}
+        onToggleMic={() => {
+          if (micOn) stopSpeechListening();
+          setMicOn((prev) => !prev);
+        }}
+        videoRef={videoRef}
+        cameraOn={cameraOn}
+        cameraError={cameraError}
+        onToggleCamera={toggleCamera}
+        input={input}
+        onInputChange={setInput}
+        evalError={evalError}
+        loading={loading}
+        showFeedback={showFeedback}
+        feedback={currentFeedback}
+        groundedInfo={groundedInfo}
+        onSubmit={handleSubmit}
+        onSkip={handleSkipQuestion}
+        onNext={goToNext}
+      />
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-950 text-white px-4 py-5 md:px-8 md:py-8">
-      <div className="max-w-7xl mx-auto">
+    <main className="min-h-screen bg-gray-950 text-gray-100">
+      <header className="sticky top-[61px] z-30 border-b border-gray-800/80 bg-gray-950/90 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3 sm:px-6 md:px-8 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center gap-3">
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wider text-blue-400">Mock interview</p>
+              <h1 className="text-base font-semibold text-white sm:text-lg">AI Interview Session</h1>
+            </div>
+            <div className="flex flex-wrap gap-1.5 text-xs">
+              <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-2.5 py-1 text-blue-300">{activeInterviewType}</span>
+              <span className="rounded-full border border-purple-500/30 bg-purple-500/10 px-2.5 py-1 text-purple-300">{activeTopic}</span>
+              <span className="rounded-full border border-green-500/30 bg-green-500/10 px-2.5 py-1 text-green-300">{activeDifficulty}</span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2" aria-label={`Question ${currentIndex + 1} of ${total}`}>
+              {Array.from({ length: total }).map((_, index) => (
+                <span
+                  key={index}
+                  className={`h-2 rounded-full transition-all ${
+                    index < currentIndex
+                      ? "w-6 bg-green-500/80"
+                      : index === currentIndex
+                        ? "w-8 bg-blue-500"
+                        : "w-6 bg-gray-800"
+                  }`}
+                />
+              ))}
+              <span className="ml-1 text-xs font-medium text-gray-400">
+                Q{Math.min(currentIndex + 1, total)}/{total}
+              </span>
+            </div>
+
+            <span className={`rounded-full border px-3 py-1.5 text-sm font-semibold tabular-nums ${timerTone}`}>
+              {formatTime(timeLeft)}
+            </span>
+
+            <button
+              type="button"
+              onClick={handleExit}
+              className="rounded-xl border border-gray-700 bg-gray-900 px-3 py-1.5 text-xs font-medium text-gray-300 transition hover:border-red-500/50 hover:text-red-300 cursor-pointer"
+            >
+              Exit
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 md:px-8 md:py-6">
         <div
-          className="flex flex-col xl:flex-row gap-5 md:gap-6 min-h-[calc(100vh-110px)] select-none"
+          className="flex flex-col gap-5 xl:flex-row"
           onMouseMove={handleResizeMouseMove}
           onMouseUp={handleResizeMouseUp}
           onMouseLeave={handleResizeMouseUp}
         >
-          {/* Left Panel - Question */}
           <section
-            style={{ "--right-width": `${100 - leftWidth}%` } as React.CSSProperties}
-            className="w-full xl:[width:var(--right-width)] xl:flex-none"
+            style={{ "--question-width": `${100 - leftWidth}%` } as React.CSSProperties}
+            className="w-full xl:[width:var(--question-width)] xl:flex-none"
           >
-            <div className="bg-gray-900 border border-gray-800 rounded-2xl p-5 md:p-6 w-full xl:h-[calc(100vh-125px)] xl:overflow-y-auto">
-              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-4 text-sm mb-4">
+            <div className="flex h-full flex-col rounded-2xl border border-gray-800 bg-gray-900/80 p-5 shadow-xl shadow-black/20 sm:p-6 xl:h-[calc(100vh-190px)] xl:overflow-y-auto">
+              <div className="mb-4 flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-gray-400">
+                  <p className="text-xs font-medium uppercase tracking-wider text-blue-400">
                     Question {currentIndex + 1} of {total}
                   </p>
-
-                  <div className="flex flex-wrap gap-2 mt-2">
-                    <span className="px-3 py-1 rounded-full bg-blue-600/20 border border-blue-500 text-blue-300 text-xs">
-                      {activeInterviewType}
-                    </span>
-
-                    <span className="px-3 py-1 rounded-full bg-purple-600/20 border border-purple-500 text-purple-300 text-xs">
-                      {activeTopic}
-                    </span>
-
-                    <span className="px-3 py-1 rounded-full bg-green-600/20 border border-green-500 text-green-300 text-xs">
-                      {activeDifficulty}
-                    </span>
-                  </div>
+                  <h2 className="mt-1 text-xl font-bold text-white sm:text-2xl">Interview Question</h2>
                 </div>
-
-                <span
-                  className={`w-fit font-semibold px-3 py-2 rounded-full bg-black border border-gray-700 ${getTimerColor(
-                    timeLeft
-                  )}`}
-                >
-                  ⏱ {formatTime(timeLeft)}
+                <span className="rounded-full border border-gray-700 bg-gray-950/70 px-2.5 py-1 text-[11px] text-gray-400">
+                  {isDSA ? "Coding" : "Verbal"}
                 </span>
               </div>
 
-              <ProgressBar current={currentIndex + 1} total={total} />
-
-              <h2 className="text-xl md:text-2xl font-bold mt-6 mb-4">
-                Interview Question
-              </h2>
-
-              {isDSA ? (
-                <div className="text-gray-200 leading-7 md:leading-8 text-sm md:text-base whitespace-pre-wrap">
-                  <pre className="whitespace-pre-wrap font-sans">
-                    {questionText || "Loading question..."}
-                  </pre>
+              {questionLoading ? (
+                <div className="animate-pulse space-y-3 rounded-xl border border-gray-800 bg-gray-950/50 p-5">
+                  <p className="text-xs font-medium text-blue-300">Generating your question...</p>
+                  <div className="h-4 w-11/12 rounded bg-gray-800" />
+                  <div className="h-4 w-9/12 rounded bg-gray-800" />
+                  <div className="h-4 w-10/12 rounded bg-gray-800" />
+                  <div className="h-4 w-7/12 rounded bg-gray-800" />
+                </div>
+              ) : questionError ? (
+                <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-5">
+                  <h3 className="text-sm font-semibold text-red-300">Could not load question</h3>
+                  <p className="mt-2 text-sm leading-6 text-red-200/80">{questionError}</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      lastFetchKeyRef.current = "";
+                      void fetchQuestion(true);
+                    }}
+                    className="mt-4 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-500 cursor-pointer"
+                  >
+                    Try again
+                  </button>
                 </div>
               ) : (
                 <>
-                  <pre className="text-gray-200 leading-7 md:leading-8 text-sm md:text-lg whitespace-pre-wrap font-sans">
-                    {question || "Loading question..."}
-                  </pre>
-
-                  <div className="mt-6 bg-blue-950/30 border border-blue-800 rounded-xl p-4">
-                    <h3 className="font-semibold text-blue-300 mb-2">
-                      Quick Tip
-                    </h3>
-
-                    <p className="text-sm text-gray-300 leading-6">
-                      {activeInterviewType === "HR"
-                        ? "Use Situation → Action → Result. Keep your answer clear and confident."
-                        : "Start with a simple definition, explain the key point, and give one example."}
-                    </p>
+                  <div className="rounded-xl border border-gray-800 bg-gray-950/60 p-5">
+                    <pre className="whitespace-pre-wrap font-sans text-sm leading-7 text-gray-100 sm:text-base sm:leading-8">
+                      {isDSA ? questionText || "No question text available." : question || "No question text available."}
+                    </pre>
                   </div>
+
+                  {isDSA && starterCode && (
+                    <details className="mt-4 rounded-xl border border-gray-800 bg-gray-950/40 p-4">
+                      <summary className="text-sm font-medium text-blue-300 cursor-pointer">
+                        Starter code / function signature
+                      </summary>
+                      <pre className="mt-3 overflow-x-auto rounded-lg border border-gray-800 bg-gray-950 p-3 font-mono text-xs leading-6 text-gray-300">
+                        {starterCode}
+                      </pre>
+                    </details>
+                  )}
+
+                  {!isDSA && (
+                    <div className="mt-4 rounded-xl border border-blue-500/20 bg-blue-500/5 p-4">
+                      <h3 className="text-sm font-semibold text-blue-300">Quick Tip</h3>
+                      <p className="mt-1.5 text-sm leading-6 text-gray-300">
+                        {activeInterviewType === "HR"
+                          ? "Use Situation -> Action -> Result. Keep your answer clear and confident."
+                          : "Start with a simple definition, explain the key point, and give one example."}
+                      </p>
+                    </div>
+                  )}
                 </>
               )}
             </div>
           </section>
 
-          {/* Desktop Resizer */}
           <div
             onMouseDown={handleResizeMouseDown}
-            className={`hidden xl:block w-2 cursor-col-resize rounded-full transition ${isDragging ? "bg-blue-500" : "bg-gray-700 hover:bg-blue-500"
-              }`}
+            className={`hidden xl:block w-2 shrink-0 cursor-col-resize rounded-full transition select-none ${isDragging ? "bg-blue-500" : "bg-gray-800 hover:bg-blue-500"}`}
             title="Drag to resize panels"
           />
 
-          {/* Right Panel - Answer / Code */}
           <section
-            style={{ "--left-width": `${leftWidth}%` } as React.CSSProperties}
-            className="w-full xl:[width:var(--left-width)] xl:flex-none"
+            style={{ "--answer-width": `${leftWidth}%` } as React.CSSProperties}
+            className="w-full xl:[width:var(--answer-width)] xl:flex-none"
           >
-            <div className="bg-gray-900 border border-gray-700 rounded-2xl p-5 md:p-6 w-full xl:h-[calc(100vh-125px)] xl:overflow-y-auto">
-              {isDSA ? (
+            <div className="flex h-full flex-col rounded-2xl border border-gray-800 bg-gray-900/80 p-5 shadow-xl shadow-black/20 sm:p-6 xl:h-[calc(100vh-190px)] xl:overflow-y-auto">
+              {showFeedback && currentFeedback ? (
+                <FeedbackPanel
+                  feedback={currentFeedback}
+                  submittedAnswer={input}
+                  isLast={currentIndex + 1 >= total}
+                  onNext={goToNext}
+                />
+              ) : (
                 <>
-                  <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 mb-4">
-                    <h2 className="text-xl md:text-2xl font-bold">
-                      Code Editor
-                    </h2>
-
-                    <div className="hidden md:flex items-center gap-3 w-full lg:w-72">
-                      <span className="text-xs text-gray-400 whitespace-nowrap">
-                        Editor Height
-                      </span>
-
-                      <input
-                        type="range"
-                        min="260"
-                        max="650"
-                        value={editorHeight}
-                        onChange={(e) =>
-                          setEditorHeight(Number(e.target.value))
-                        }
-                        className="w-full"
-                      />
-
-                      <span className="text-xs text-gray-400 w-12">
-                        {editorHeight}px
-                      </span>
+                  <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <p className="text-xs font-medium uppercase tracking-wider text-purple-400">
+                        {isDSA ? "Code editor" : "Your response"}
+                      </p>
+                      <h2 className="mt-1 text-xl font-bold text-white sm:text-2xl">
+                        {isDSA ? "Write your solution" : "Write your answer"}
+                      </h2>
                     </div>
+                    <span className="w-fit rounded-full border border-gray-700 bg-gray-950/70 px-2.5 py-1 text-[11px] text-gray-400">
+                      {isDSA ? "Java" : "Recommended: 45-60 seconds"}
+                    </span>
                   </div>
 
-                  <textarea
-                    value={input}
-                    onChange={(e) => setInput(e.target.value)}
-                    placeholder="Write your Java code here..."
-                    spellCheck={false}
-                    wrap="off"
-                    style={{ height: `${editorHeight}px` }}
-                    className="w-full min-h-[280px] max-w-full p-4 rounded-xl bg-black border border-gray-700 font-mono text-xs md:text-sm leading-6 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-y overflow-auto"
-                  />
+                  {evalError && (
+                    <div className="mb-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+                      {evalError}
+                    </div>
+                  )}
 
-                  {!showFeedback && (
+                  {loading ? (
+                    <div className="flex min-h-[340px] flex-col items-center justify-center rounded-xl border border-gray-800 bg-gray-950/60 p-8 text-center">
+                      <span className="h-8 w-8 animate-spin rounded-full border-2 border-blue-400/30 border-t-blue-400" />
+                      <p className="mt-4 text-sm font-medium text-gray-200">AI is reviewing your answer...</p>
+                      <p className="mt-1 text-xs text-gray-500">Scoring strengths, gaps and an ideal answer.</p>
+                    </div>
+                  ) : (
                     <>
-                      <button
-                        onClick={handleRunCode}
-                        disabled={runLoading || !input.trim()}
-                        className="mt-4 w-full bg-blue-600 hover:bg-blue-700 py-3 rounded-xl cursor-pointer disabled:opacity-60 font-semibold transition"
-                      >
-                        {runLoading ? "Running Code..." : "Run Code"}
-                      </button>
+                      {isDSA && starterCode && (
+                        <p className="mb-3 rounded-lg border border-blue-500/20 bg-blue-500/5 px-3 py-2 text-xs text-blue-300">
+                          Starter code was pre-filled from the question. You can edit it freely.
+                        </p>
+                      )}
 
-                      {runOutput && (
-                        <div className="mt-4 bg-black border border-gray-700 rounded-xl p-4">
-                          <h3 className="font-bold mb-2 text-blue-400">
-                            Run Output
-                          </h3>
-
-                          <pre className="text-gray-200 whitespace-pre-wrap text-sm font-mono">
-                            {runOutput}
-                          </pre>
+                      {isDSA && (
+                        <div className="mb-3 flex items-center gap-3">
+                          <span className="text-xs text-gray-500">Editor height</span>
+                          <input
+                            type="range"
+                            min="260"
+                            max="650"
+                            value={editorHeight}
+                            onChange={(e) => setEditorHeight(Number(e.target.value))}
+                            className="h-1 flex-1 accent-blue-500"
+                          />
+                          <span className="w-12 text-right text-xs text-gray-500">{editorHeight}px</span>
                         </div>
                       )}
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
-                        <button
-                          onClick={handleSkipQuestion}
-                          className="w-full bg-gray-700 hover:bg-gray-600 py-3 rounded-xl cursor-pointer font-semibold transition"
-                        >
-                          Skip Question
-                        </button>
+                      <textarea
+                        value={input}
+                        onChange={(e) => setInput(e.target.value)}
+                        disabled={questionLoading || Boolean(questionError)}
+                        placeholder={isDSA ? "Write your Java code here..." : getAnswerPlaceholder()}
+                        spellCheck={false}
+                        wrap={isDSA ? "off" : "soft"}
+                        style={isDSA ? { height: `${editorHeight}px` } : undefined}
+                        className={`w-full rounded-xl border border-gray-700 bg-gray-950/70 p-4 text-gray-100 placeholder:text-gray-500 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30 disabled:opacity-50 ${
+                          isDSA
+                            ? "min-h-[280px] font-mono text-xs leading-6 sm:text-sm resize-y overflow-auto"
+                            : "min-h-[260px] text-sm leading-7 sm:min-h-[320px] sm:text-base resize-y"
+                        }`}
+                      />
 
+                      <div className="mt-2 flex items-center justify-between text-xs text-gray-500">
+                        <span>{isDSA ? "Run your code before submitting for AI review." : "Tip: structure your answer clearly before submitting."}</span>
+                        <span>{input.length} chars</span>
+                      </div>
+
+                      {isDSA && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={handleRunCode}
+                            disabled={runLoading || !input.trim() || questionLoading || Boolean(questionError)}
+                            className="mt-4 inline-flex items-center justify-center rounded-xl border border-blue-500/40 bg-blue-500/10 px-5 py-2.5 text-sm font-semibold text-blue-200 transition hover:bg-blue-500/20 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                          >
+                            {runLoading ? "Running code..." : "Run code"}
+                          </button>
+
+                          {runOutput && (
+                            <div className="mt-4 overflow-hidden rounded-xl border border-gray-800 bg-gray-950/80">
+                              <div className="border-b border-gray-800 px-4 py-2 text-xs font-medium text-blue-300">Run output</div>
+                              <pre className="max-h-60 overflow-auto whitespace-pre-wrap p-4 font-mono text-xs leading-6 text-gray-300">
+                                {runOutput}
+                              </pre>
+                            </div>
+                          )}
+                        </>
+                      )}
+
+                      {!isDSA && (
+                        <div className="mt-5 rounded-xl border border-gray-800 bg-gray-950/50 p-4">
+                          <h3 className="text-sm font-semibold text-blue-300">Suggested answer structure</h3>
+                          <ul className="mt-2 space-y-1.5 text-sm text-gray-300">
+                            {getAnswerGuide().map((guide) => (
+                              <li key={guide} className="flex gap-2"><span className="text-blue-400">-</span><span>{guide}</span></li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <button
-                          onClick={handleSubmit}
-                          disabled={loading || !input.trim()}
-                          className="w-full bg-green-600 hover:bg-green-700 py-3 rounded-xl cursor-pointer disabled:opacity-60 font-semibold transition"
+                          type="button"
+                          onClick={handleSkipQuestion}
+                          disabled={questionLoading || Boolean(questionError)}
+                          className="rounded-xl border border-gray-700 bg-gray-900 px-5 py-3 text-sm font-semibold text-gray-300 transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                         >
-                          {loading
-                            ? "Reviewing Code..."
-                            : "Submit Code for AI Review"}
+                          Skip question
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleSubmit}
+                          disabled={loading || !input.trim() || questionLoading || Boolean(questionError)}
+                          className="rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                        >
+                          {isDSA ? "Submit for AI review" : "Submit answer"}
                         </button>
                       </div>
                     </>
                   )}
                 </>
-              ) : (
-                <>
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
-                    <h2 className="text-xl md:text-2xl font-bold">
-                      Your Answer
-                    </h2>
-
-                    <span className="text-xs text-gray-400">
-                      Recommended: 45–60 seconds
-                    </span>
-                  </div>
-
-                  <textarea
-                    value={input}
-                    onChange={(e) => setInput(e.target.value)}
-                    placeholder={getAnswerPlaceholder()}
-                    className="w-full min-h-[260px] md:min-h-[340px] p-4 rounded-xl bg-black border border-gray-700 text-gray-200 text-sm md:text-base leading-7 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-y"
-                  />
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
-                    <button
-                      onClick={startListening}
-                      className="w-full bg-yellow-500 hover:bg-yellow-600 text-black px-4 py-3 rounded-xl cursor-pointer font-semibold transition"
-                    >
-                      {isListening ? "Listening..." : "🎤 Start Speaking"}
-                    </button>
-
-                    <button
-                      onClick={() => setInput("")}
-                      disabled={!input.trim()}
-                      className="w-full bg-gray-700 hover:bg-gray-600 px-4 py-3 rounded-xl cursor-pointer disabled:opacity-60 font-semibold transition"
-                    >
-                      Clear Answer
-                    </button>
-                  </div>
-
-                  <div className="mt-5 bg-gray-950 border border-gray-800 rounded-xl p-4">
-                    <h3 className="font-semibold mb-3 text-blue-300">
-                      Suggested Answer Structure
-                    </h3>
-
-                    <ul className="space-y-2 text-sm text-gray-300">
-                      {getAnswerGuide().map((guide) => (
-                        <li key={guide}>✅ {guide}</li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  {!showFeedback && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-5">
-                      <button
-                        onClick={handleSkipQuestion}
-                        className="w-full bg-gray-700 hover:bg-gray-600 py-3 rounded-xl cursor-pointer font-semibold transition"
-                      >
-                        Skip Question
-                      </button>
-
-                      <button
-                        onClick={handleSubmit}
-                        disabled={loading || !input.trim()}
-                        className="w-full bg-green-600 hover:bg-green-700 py-3 rounded-xl cursor-pointer disabled:opacity-60 font-semibold transition"
-                      >
-                        {loading ? "Evaluating..." : "Submit Answer"}
-                      </button>
-                    </div>
-                  )}
-                </>
-              )}
-
-              {showFeedback && currentFeedback && (
-                <div className="mt-6 bg-gray-800 border border-gray-700 rounded-xl p-5">
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
-                    <h3 className="font-bold text-xl">AI Feedback</h3>
-
-                    <span className="w-fit px-4 py-1 rounded-full bg-blue-600/20 border border-blue-500 text-blue-300 font-bold">
-                      {currentFeedback.score}/10
-                    </span>
-                  </div>
-
-                  <div className="space-y-4">
-                    <div>
-                      <h4 className="font-semibold text-green-400 mb-1">
-                        Strengths
-                      </h4>
-
-                      <p className="text-gray-300 text-sm leading-6">
-                        {(currentFeedback.strengths || []).join(", ") ||
-                          "No strengths available."}
-                      </p>
-                    </div>
-
-                    <div>
-                      <h4 className="font-semibold text-red-400 mb-1">
-                        Weaknesses
-                      </h4>
-
-                      <p className="text-gray-300 text-sm leading-6">
-                        {(currentFeedback.weaknesses || []).join(", ") ||
-                          "No weaknesses available."}
-                      </p>
-                    </div>
-
-                    <div>
-                      <h4 className="font-semibold text-blue-400 mb-1">
-                        Improvement Tips
-                      </h4>
-
-                      <p className="text-gray-300 text-sm leading-6">
-                        {(currentFeedback.improvement_tips || []).join(", ") ||
-                          "No tips available."}
-                      </p>
-                    </div>
-
-                    <div>
-                      <h4 className="font-semibold text-yellow-400 mb-1">
-                        Ideal Answer
-                      </h4>
-
-                      <p className="text-gray-300 text-sm leading-6">
-                        {currentFeedback.ideal_answer ||
-                          "Ideal answer not available."}
-                      </p>
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={goToNext}
-                    className="mt-5 w-full bg-blue-600 hover:bg-blue-700 px-4 py-3 rounded-xl cursor-pointer font-semibold transition"
-                  >
-                    {currentIndex + 1 >= total ? "View Result" : "Next Question"}
-                  </button>
-                </div>
               )}
             </div>
           </section>
         </div>
       </div>
-    </div>
+    </main>
   );
 }
