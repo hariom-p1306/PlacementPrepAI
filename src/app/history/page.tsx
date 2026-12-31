@@ -1,6 +1,7 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { PageShell } from "@/components/ui/PageShell";
 
 type JdReport = {
   id: string;
@@ -139,6 +140,7 @@ export default function HistoryPage() {
   const [trend, setTrend] = useState<TrendPoint[]>([]);
   const [stats, setStats] = useState<HistoryStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const [role, setRole] = useState("");
@@ -150,14 +152,20 @@ export default function HistoryPage() {
   useEffect(() => {
     async function load() {
       try {
+        setError(null);
         const res = await fetch("/api/history");
         const data = await res.json();
+        if (!res.ok) {
+          setError(data.error || "Failed to load JD match history.");
+          return;
+        }
         setReports(data.reports || []);
         setTrend(data.trend || []);
         setStats(data.stats || null);
         if (data.reports?.[0]?.targetRole) setRole(data.reports[0].targetRole);
-      } catch (error) {
-        console.error("Failed to fetch JD history:", error);
+      } catch (err) {
+        console.error("Failed to fetch JD history:", err);
+        setError("Failed to load JD match history.");
       } finally {
         setLoading(false);
       }
@@ -184,25 +192,23 @@ export default function HistoryPage() {
     }
   }, [role, difficulty]);  if (loading) {
     return (
-      <main className="min-h-screen px-4 py-8 sm:px-6 md:px-8 md:py-10">
-        <div className="mx-auto max-w-6xl">
-          <div className="rounded-2xl border border-gray-800 bg-gray-900/70 p-8">
-            <div className="h-6 w-48 animate-pulse rounded bg-gray-800" />
-            <div className="mt-3 h-4 w-80 max-w-full animate-pulse rounded bg-gray-800" />
-            <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-5">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <div key={i} className="h-24 animate-pulse rounded-xl bg-gray-800/70" />
-              ))}
-            </div>
+      <PageShell maxWidth="6xl">
+        <div className="rounded-2xl border border-gray-800 bg-gray-900/70 p-8">
+          <div className="h-6 w-48 animate-pulse rounded bg-gray-800" />
+          <div className="mt-3 h-4 w-80 max-w-full animate-pulse rounded bg-gray-800" />
+          <div className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-5">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <div key={i} className="h-24 animate-pulse rounded-xl bg-gray-800/70" />
+            ))}
           </div>
         </div>
-      </main>
+      </PageShell>
     );
   }
 
   return (
-    <main className="min-h-screen px-4 py-8 sm:px-6 md:px-8 md:py-10">
-      <div className="mx-auto max-w-6xl space-y-6">
+    <PageShell maxWidth="6xl">
+      <div className="space-y-6">
         <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
           <div>
             <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1 text-xs font-medium text-blue-300">
@@ -222,6 +228,8 @@ export default function HistoryPage() {
             New JD match
           </a>
         </div>
+
+        {error && <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">{error}</div>}
 
         {/* KPI cards */}
         <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
@@ -511,6 +519,6 @@ export default function HistoryPage() {
           )}
         </section>
       </div>
-    </main>
+    </PageShell>
   );
 }

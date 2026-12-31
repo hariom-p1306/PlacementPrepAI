@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+﻿import type { ReactNode } from "react";
 
 type PageShellProps = {
   children: ReactNode;
@@ -19,7 +19,7 @@ export function PageShell({
   maxWidth = "7xl",
 }: PageShellProps) {
   return (
-    <main className={`min-h-screen px-4 py-8 sm:px-6 md:px-8 md:py-10 ${className}`}>
+    <main className={`px-4 py-8 sm:px-6 md:px-8 md:py-10 ${className}`}>
       <div className={`${maxWidths[maxWidth]} mx-auto`}>{children}</div>
     </main>
   );
